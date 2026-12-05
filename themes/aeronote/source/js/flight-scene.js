@@ -446,6 +446,9 @@ function makeAircraft(model, materials) {
   const config = aircraftConfig(model);
   const group = new THREE.Group();
   group.name = model;
+  const gearParts = [];
+  const airflow = new THREE.Group();
+  airflow.name = 'airflow';
   const { geometry, sample } = makeFuselage(config.rows);
   group.add(new THREE.Mesh(geometry, materials.body));
   const sweep = (x) => lerp(Math.PI, 2.13 - 1.36 * smoothstep((x + 2.5) / 8.2),
@@ -536,6 +539,29 @@ function makeAircraft(model, materials) {
     const enginePylon = new THREE.Mesh(pylon, materials.wing);
     enginePylon.position.z = side * 2.08;
     group.add(enginePylon);
+    const mainGear = new THREE.Group();
+    mainGear.name = 'main-gear';
+    mainGear.position.set(0.72, -0.15, side * 0.62);
+    const mainStrut = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.87, 0.085), materials.gear);
+    mainStrut.position.y = -0.42;
+    mainGear.add(mainStrut);
+    const brace = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.55, 0.052), materials.gear);
+    brace.position.set(-0.17, -0.36, side * 0.08);
+    brace.rotation.z = -0.3;
+    mainGear.add(brace);
+    const truck = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.075, 0.09), materials.gear);
+    truck.position.set(0, -0.79, 0);
+    mainGear.add(truck);
+    const mainWheels = [];
+    for (const offset of [-0.17, 0.17]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.225, 0.14, 24), materials.tire);
+      wheel.rotation.x = Math.PI / 2;
+      wheel.position.set(0, -0.98, offset);
+      mainGear.add(wheel);
+      mainWheels.push(wheel);
+    }
+    group.add(mainGear);
+    gearParts.push({ pivot: mainGear, wheels: mainWheels, retract: -1.15 });
     for (const span of [1.48, 2.8, 3.9]) {
       const row = wingSample(span);
       const pod = new THREE.Mesh(fairing, materials.wing);
@@ -560,6 +586,39 @@ function makeAircraft(model, materials) {
     light.position.set(last[1] + last[2] * 0.5, last[3] + 0.015, side * last[0]);
     group.add(light);
   }
+  const noseGear = new THREE.Group();
+  noseGear.name = 'nose-gear';
+  noseGear.position.set(-4.55, -0.13, 0);
+  const noseStrut = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.96, 0.07), materials.gear);
+  noseStrut.position.y = -0.49;
+  noseGear.add(noseStrut);
+  const noseFork = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.05), materials.gear);
+  noseFork.position.set(0.03, -0.8, 0);
+  noseGear.add(noseFork);
+  const noseWheels = [];
+  for (const offset of [-0.13, 0.13]) {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 20), materials.tire);
+    wheel.rotation.x = Math.PI / 2;
+    wheel.position.set(0, -1.0, offset);
+    noseGear.add(wheel);
+    noseWheels.push(wheel);
+  }
+  group.add(noseGear);
+  gearParts.push({ pivot: noseGear, wheels: noseWheels, retract: -1.32 });
+  for (const side of [-1, 1]) {
+    const tipWake = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.72, 0.39, side * 5.5), new THREE.Vector3(2.4, 0.34, side * 5.92),
+      new THREE.Vector3(4.7, 0.2, side * 6.35), new THREE.Vector3(8.1, 0.03, side * 6.75),
+    ]);
+    const engineWake = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.66, -0.27, side * 2.08), new THREE.Vector3(1.4, -0.24, side * 2.12),
+      new THREE.Vector3(3.8, -0.19, side * 2.24), new THREE.Vector3(6.4, -0.12, side * 2.4),
+    ]);
+    airflow.add(new THREE.Mesh(new THREE.TubeGeometry(tipWake, 34, 0.013, 6, false), materials.airflow));
+    airflow.add(new THREE.Mesh(new THREE.TubeGeometry(engineWake, 34, 0.017, 6, false), materials.airflow));
+  }
+  airflow.visible = false;
+  group.add(airflow);
   const seams = new THREE.BufferGeometry();
   seams.setAttribute('position', new THREE.Float32BufferAttribute(seamPositions, 3));
   group.add(new THREE.LineSegments(seams, materials.seam));
@@ -573,7 +632,7 @@ function makeAircraft(model, materials) {
   group.add(new THREE.Mesh(fin, [materials.navy, materials.orange]));
   group.rotation.set(BASE_BANK, 0, BASE_PITCH);
   group.position.y = 0.08;
-  return { group, fans };
+  return { group, fans, gearParts, airflow };
 }
 
 function canvasTexture(doc, width, height, draw) {
@@ -652,6 +711,12 @@ function createMaterials() {
     spinner: paint(0x8ba0ad, { metalness: 0.85, roughness: 0.24 }),
     exhaust: new THREE.MeshStandardMaterial({ color: 0x465462, metalness: 0.8, roughness: 0.4, side: THREE.DoubleSide }),
     seam: new THREE.LineBasicMaterial({ color: 0x526a79, transparent: true, opacity: 0.23, depthWrite: false }),
+    gear: new THREE.MeshStandardMaterial({ color: 0x8797a2, metalness: 0.58, roughness: 0.36 }),
+    tire: new THREE.MeshStandardMaterial({ color: 0x202a32, roughness: 0.82 }),
+    airflow: new THREE.MeshBasicMaterial({ color: 0xd9efff, transparent: true, opacity: 0.28, depthWrite: false }),
+    runway: new THREE.MeshStandardMaterial({ color: 0x536b79, roughness: 0.9 }),
+    runwayShoulder: new THREE.MeshStandardMaterial({ color: 0x6b7d87, roughness: 0.86 }),
+    runwayMark: new THREE.MeshBasicMaterial({ color: 0xe9f2f4 }),
     doorLine: new THREE.LineBasicMaterial({ color: 0x435c70, transparent: true, opacity: 0.3, depthWrite: false }),
     red: new THREE.MeshStandardMaterial({ color: 0xe46253, emissive: 0xf04c39, emissiveIntensity: 0.6, roughness: 0.25 }),
     green: new THREE.MeshStandardMaterial({ color: 0x84c6ac, emissive: 0x52c7a0, emissiveIntensity: 0.6, roughness: 0.25 }),
@@ -681,6 +746,10 @@ export function createFlightScene({
   let materials = null;
   let aircraft = null;
   let fans = [];
+  let gearParts = [];
+  let airflowGroup = null;
+  let runway = null;
+  let takeoff = null;
   let clouds = [];
   let stars = null;
   let lights = null;
@@ -843,6 +912,10 @@ export function createFlightScene({
     const previous = aircraft;
     aircraft = next.group;
     fans = next.fans;
+    gearParts = next.gearParts;
+    airflowGroup = next.airflow;
+    gearParts.forEach((part) => { part.pivot.rotation.z = takeoff ? 0 : part.retract; });
+    if (airflowGroup) airflowGroup.visible = Boolean(takeoff);
     scene.add(aircraft);
     // Contrails are excluded from fitting; they deliberately extend out of frame.
     measureAircraft();
@@ -864,7 +937,43 @@ export function createFlightScene({
     fitCamera();
   }
 
-  function updateMotion(dt) {
+  function updateTakeoff(dt) {
+    if (!takeoff) return;
+    takeoff.time += dt;
+    const t = takeoff.time;
+    const roll = smoothstep(t / 3.75);
+    const rotation = smoothstep((t - 3.45) / 0.9);
+    const climb = smoothstep((t - 4.05) / 2.85);
+    const returnToHero = smoothstep((t - 7.15) / 1.1);
+    const retract = smoothstep((t - 4.72) / 1.25);
+    const x = lerp(4.2, -3.4, roll);
+    const y = lerp(0.08, 2.45, climb) * (1 - returnToHero) + 0.08 * returnToHero;
+    aircraft.position.set(lerp(x, 0, returnToHero), y, 0);
+    aircraft.rotation.set(BASE_BANK, 0, lerp(BASE_PITCH - 0.24 * rotation, BASE_PITCH, returnToHero));
+    gearParts.forEach((part) => {
+      part.pivot.rotation.z = lerp(0, part.retract, retract);
+      part.wheels.forEach((wheel) => { wheel.rotation.z = t * 8; });
+    });
+    if (airflowGroup) airflowGroup.visible = t > 4.15 && t < 7.8;
+    materials.airflow.opacity = 0.26 * (1 - returnToHero) * smoothstep((t - 4.1) / 1.2);
+    if (runway) runway.position.x = 14 * smoothstep(t / 3.75) * (1 - returnToHero);
+    const cloudTravel = 12 * smoothstep((t - 4.3) / 2.2) * (1 - returnToHero);
+    for (const cloud of clouds) {
+      cloud.sprite.position.set(cloud.x + cloudTravel * (cloud.z < 0 ? 1 : 0.7), cloud.y, cloud.z);
+    }
+    if (t < 8.25) return;
+    const finish = takeoff.onComplete;
+    takeoff = null;
+    if (runway) { runway.visible = false; runway.position.x = 0; }
+    if (airflowGroup) airflowGroup.visible = false;
+    materials.airflow.opacity = 0.28;
+    aircraft.position.set(0, 0.08, 0);
+    aircraft.rotation.set(BASE_BANK, 0, BASE_PITCH);
+    gearParts.forEach((part) => { part.pivot.rotation.z = part.retract; });
+    clouds.forEach((cloud) => cloud.sprite.position.set(cloud.x, cloud.y, cloud.z));
+    notify(finish);
+  }
+  function updateMotion(dt, elapsedDt) {
     if (scrollDirty) {
       const value = win.scrollY || win.pageYOffset || 0;
       if (!resetScroll) scrollBank = clamp(scrollBank + clamp(value - lastScroll, -150, 150) * 0.00024, -0.055, 0.055);
@@ -894,12 +1003,13 @@ export function createFlightScene({
     aircraft.position.set(0, 0.08 + Math.sin(elapsed * 0.64) * 0.045, 0);
     aircraft.rotation.set(pose.bank, pose.yaw, pose.pitch);
     aircraft.scale.setScalar(1);
-    for (const fan of fans) fan.rotation.x = elapsed * 1.6;
+    for (const fan of fans) fan.rotation.x = elapsed * 44 + (takeoff ? smoothstep(takeoff.time / 3.5) * 24 : 0);
     for (const cloud of clouds) {
       cloud.sprite.position.x = cloud.x + Math.sin(elapsed * 0.045 + cloud.phase) * 0.18;
       cloud.sprite.position.y = cloud.y + Math.sin(elapsed * 0.09 + cloud.phase) * 0.035;
     }
     if (stars) stars.material.opacity = 0.67 + Math.sin(elapsed * 0.33) * 0.035;
+    updateTakeoff(elapsedDt);
     if (!flyby) return;
     flyby.time += dt;
     const t = flyby.time;
@@ -943,12 +1053,13 @@ export function createFlightScene({
   function frame(time) {
     raf = 0;
     if (!canRender()) { lastTime = 0; return; }
-    const dt = lastTime ? Math.min((time - lastTime) / 1000, 0.05) : 0;
+    const elapsedDt = lastTime ? Math.max(0, (time - lastTime) / 1000) : 0;
+    const dt = Math.min(elapsedDt, 0.05);
     lastTime = time;
     try {
       if (motionEnabled) {
         elapsed += dt;
-        updateMotion(dt);
+        updateMotion(dt, elapsedDt);
       } else {
         stillPose();
       }
@@ -1102,6 +1213,14 @@ export function createFlightScene({
       if (disposed) return;
       motionEnabled = Boolean(value);
       flyby = null;
+      if (!motionEnabled && takeoff) {
+        takeoff = null;
+        if (runway) { runway.visible = false; runway.position.x = 0; }
+        if (airflowGroup) airflowGroup.visible = false;
+        aircraft.position.set(0, 0.08, 0);
+        aircraft.rotation.set(BASE_BANK, 0, BASE_PITCH);
+        gearParts.forEach((part) => { part.pivot.rotation.z = part.retract; });
+      }
       pointer.active = false;
       pointer.x = pointer.y = 0;
       pointer.dirty = false;
@@ -1123,6 +1242,28 @@ export function createFlightScene({
       };
       requestFrame();
       return true;
+    },
+    playTakeoff(onComplete = () => {}) {
+      if (!motionEnabled || !runway || takeoff || !canRender()) return false;
+      flyby = null;
+      takeoff = { time: 0, onComplete };
+      runway.position.x = 0;
+      runway.visible = true;
+      gearParts.forEach((part) => { part.pivot.rotation.z = 0; part.wheels.forEach((wheel) => { wheel.rotation.z = 0; }); });
+      if (airflowGroup) airflowGroup.visible = false;
+      requestFrame();
+      return true;
+    },
+    skipTakeoff() {
+      if (!takeoff) return;
+      takeoff = null;
+      if (runway) { runway.visible = false; runway.position.x = 0; }
+      if (airflowGroup) airflowGroup.visible = false;
+      aircraft.position.set(0, 0.08, 0);
+      aircraft.rotation.set(BASE_BANK, 0, BASE_PITCH);
+      gearParts.forEach((part) => { part.pivot.rotation.z = part.retract; });
+      clouds.forEach((cloud) => cloud.sprite.position.set(cloud.x, cloud.y, cloud.z));
+      requestFrame();
     },
     destroy,
   };
@@ -1146,6 +1287,24 @@ export function createFlightScene({
       ownedMaterials.add(material);
       if ('envMapIntensity' in material) environmentStrength.set(material, material.envMapIntensity);
     });
+    runway = new THREE.Group();
+    runway.name = 'takeoff-runway';
+    const runwaySurface = (width, depth, x, z, material, y = -1.28) => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(x, y, z);
+      runway.add(mesh);
+    };
+    runwaySurface(64, 15, 0, 0, materials.runwayShoulder, -1.28);
+    runwaySurface(57, 12.4, 0, 0, materials.runway, -1.272);
+    runwaySurface(54, 0.12, 0, -5.45, materials.runwayMark, -1.265);
+    runwaySurface(54, 0.12, 0, 5.45, materials.runwayMark, -1.265);
+    for (let x = -25; x <= 25; x += 5) runwaySurface(1.25, 0.18, x, 0, materials.runwayMark, -1.263);
+    for (const x of [-22, 22]) {
+      for (let lane = -2; lane <= 2; lane += 1) runwaySurface(0.65, 0.42, x, lane * 0.86, materials.runwayMark, -1.262);
+    }
+    runway.visible = false;
+    scene.add(runway);
     const trailMap = contrailTexture(doc);
     textures.add(trailMap);
     materials.contrail = new THREE.MeshBasicMaterial({
@@ -1196,8 +1355,13 @@ export function createFlightScene({
       [6.1, -2.85, -1.5, 5.2, 2.4, 0.33], [-1.9, -3.45, 2.5, 5.0, 2.2, 0.25],
       [5.0, -2.05, -7.5, 4.2, 1.9, 0.30], [-7.0, -3.00, -0.8, 3.8, 1.8, 0.29],
       [4.5, -3.80, 4.0, 4.0, 1.8, 0.17], [9.0, -2.30, -8.0, 5.5, 2.5, 0.25],
+      [-11, -2.8, -11, 6.0, 2.8, 0.18], [11, -3.1, -3.8, 6.2, 2.4, 0.20],
+      [-9, -3.8, 3.8, 6.1, 2.6, 0.19], [0, -2.3, 8.0, 7.4, 3.3, 0.22],
+      [11, -4.0, 6.1, 4.0, 2.0, 0.14], [-13, -2.0, 0, 4.6, 2.1, 0.16],
     ];
+    const compactClouds = win.matchMedia('(max-width: 700px)').matches;
     for (let i = 0; i < layers.length; i += 1) {
+      if (compactClouds && i % 2 !== 0) continue;
       const [x, y, z, scaleX, scaleY, opacity] = layers[i];
       const material = new THREE.SpriteMaterial({
         map: cloudMap, color: 0xffffff, transparent: true, opacity, depthWrite: false,

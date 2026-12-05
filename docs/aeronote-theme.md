@@ -41,3 +41,6 @@ npm run build
 
 [xiaoku2300.github.io](https://xiaoku2300.github.io/) 用于三维视觉和动效质量参考；本主题与飞机模型为独立设计。
 - GitHub Pages 项目子路径下的导航归属与 RSS 地址已适配；本地构建产物写在 `public/`，部署时 Pages 自动通过 `/aeronote-blog/` 服务。
+- 独立构建生成 24 个 HTML 页面，544 处内部资源与链接引用全部解析，搜索索引仅包含 4 篇航空文章；归档无原博客内容。
+- 桌面、平板、手机、昼夜模式、三维模型切换、搜索、分类、航迹、飞掠、键盘操作、无 WebGL 降级及 320px 窄屏均通过 Chromium / Playwright 检查。
+- `sunny-0501/aeronote-blog` 为单独 public 仓库；Pages 构建通过 `npm ci` + `npm run build`。发布子路径 `/aeronote-blog/` 与原主页的 `/` 相互独立。

@@ -10,6 +10,15 @@ let currentModel = 'b787';
 let flybyTimer;
 let toastTimer;
 let dossierTimer;
+let takeoffPlaying = false;
+let takeoffTimer;
+let returnTimer;
+let departureReturnRect = null;
+const departureVisual = $('.flight-visual');
+const departureHud = $('[data-departure-hud]');
+const departureStatus = $('[data-departure-status]');
+const takeoffSkip = $('[data-takeoff-skip]');
+const takeoffReplay = $('[data-takeoff-replay]');
 const hasMotion = () => root.dataset.motion === 'on';
 const toast = (message) => {
   const element = $('.toast');
@@ -34,12 +43,89 @@ function updatePreferences() {
     flyby.disabled = !sceneReady || !hasMotion() || flying;
     flyby.title = !hasMotion() ? '开启动效后可播放飞掠' : '让飞机从眼前飞过';
   }
+  if (takeoffReplay) {
+    takeoffReplay.disabled = !sceneReady || !hasMotion() || takeoffPlaying;
+    takeoffReplay.title = hasMotion() ? '重播从跑道到云端的首屏动画' : '开启页面动效后可重播';
+  }
 }
 function resetFlyby() {
   clearTimeout(flybyTimer);
   flying = false;
   if ($('[data-flyby] span')) $('[data-flyby] span').textContent = '飞掠一下';
 }
+function clearDepartureStyles() {
+  if (!departureVisual) return;
+  departureVisual.classList.remove('is-taking-off', 'is-returning');
+  for (const property of ['left', 'right', 'top', 'bottom', 'width', 'height']) departureVisual.style.removeProperty(property);
+}
+function finishTakeoff() {
+  if (!takeoffPlaying) return;
+  takeoffPlaying = false;
+  clearInterval(takeoffTimer);
+  document.body.classList.remove('departure-active');
+  if (departureHud) departureHud.hidden = true;
+  if (takeoffReplay) takeoffReplay.hidden = false;
+  if (!departureVisual || !departureReturnRect) { updatePreferences(); return; }
+  departureVisual.classList.remove('is-taking-off');
+  departureVisual.classList.add('is-returning');
+  Object.assign(departureVisual.style, {
+    left: `${departureReturnRect.left}px`, top: `${departureReturnRect.top}px`,
+    width: `${departureReturnRect.width}px`, height: `${departureReturnRect.height}px`,
+    right: 'auto', bottom: 'auto'
+  });
+  clearTimeout(returnTimer);
+  returnTimer = setTimeout(() => {
+    clearDepartureStyles();
+    departureReturnRect = null;
+    updatePreferences();
+  }, 1050);
+  updatePreferences();
+}
+function startTakeoff() {
+  if (!sceneReady || !hasMotion() || takeoffPlaying || !departureVisual) return false;
+  clearTimeout(returnTimer);
+  clearDepartureStyles();
+  departureReturnRect = departureVisual.getBoundingClientRect();
+  departureVisual.classList.add('is-taking-off');
+  document.body.classList.add('departure-active');
+  if (departureHud) departureHud.hidden = false;
+  if (takeoffReplay) takeoffReplay.hidden = true;
+  takeoffPlaying = true;
+  try { sessionStorage.setItem('aeronote-takeoff', 'seen'); } catch {}
+  const started = scene?.playTakeoff(finishTakeoff);
+  if (!started) {
+    takeoffPlaying = false;
+    document.body.classList.remove('departure-active');
+    if (departureHud) departureHud.hidden = true;
+    clearDepartureStyles();
+    return false;
+  }
+  const begun = performance.now();
+  const stages = [[0, '沿跑道加速'], [2700, '抬轮离地，开始爬升'], [4300, '起落架收起中'], [5800, '穿过云层，前往巡航高度'], [7300, '返回航志首页']];
+  clearInterval(takeoffTimer);
+  takeoffTimer = setInterval(() => {
+    const elapsed = performance.now() - begun;
+    const stage = stages.reduce((current, item) => elapsed >= item[0] ? item : current, stages[0]);
+    if (departureStatus) departureStatus.textContent = stage[1];
+  }, 250);
+  updatePreferences();
+  return true;
+}
+function skipTakeoff() {
+  if (!takeoffPlaying) return;
+  scene?.skipTakeoff();
+  takeoffPlaying = false;
+  clearInterval(takeoffTimer);
+  clearTimeout(returnTimer);
+  departureReturnRect = null;
+  document.body.classList.remove('departure-active');
+  clearDepartureStyles();
+  if (departureHud) departureHud.hidden = true;
+  if (takeoffReplay) { takeoffReplay.hidden = false; takeoffReplay.focus(); }
+  updatePreferences();
+}
+takeoffSkip?.addEventListener('click', skipTakeoff);
+takeoffReplay?.addEventListener('click', startTakeoff);
 $('.theme-toggle').addEventListener('click', () => {
   root.dataset.theme = root.dataset.theme === 'night' ? 'day' : 'night';
   save('aeronote-theme', root.dataset.theme);
@@ -50,6 +136,7 @@ $('.motion-toggle').addEventListener('click', () => {
   root.dataset.motion = hasMotion() ? 'off' : 'on';
   save('aeronote-motion', root.dataset.motion);
   scene?.setMotion(hasMotion());
+  if (!hasMotion() && takeoffPlaying) skipTakeoff();
   resetFlyby();
   updatePreferences();
   toast(hasMotion() ? '动效已开启，继续巡航。' : '动效已暂停，安心阅读。');
@@ -98,11 +185,23 @@ if (canvas) {
       onReady: () => {
         sceneReady = true;
         $('.flight-visual').classList.add('is-ready');
+        const home = document.body.classList.contains('home-page');
+        let seen = false;
+        try { seen = sessionStorage.getItem('aeronote-takeoff') === 'seen'; } catch {}
+        if (home && hasMotion() && !seen) startTakeoff();
+        else if (home && hasMotion() && takeoffReplay) takeoffReplay.hidden = false;
         updatePreferences();
       },
       onError: () => {
         sceneReady = false;
         resetFlyby();
+        if (takeoffPlaying) {
+          takeoffPlaying = false;
+          clearInterval(takeoffTimer);
+          document.body.classList.remove('departure-active');
+          clearDepartureStyles();
+          if (departureHud) departureHud.hidden = true;
+        }
         $('.flight-visual').classList.remove('is-ready');
         updatePreferences();
       }
@@ -254,6 +353,11 @@ dialog.addEventListener('close', () => searchOpener?.focus());
 input.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(renderResults, 100); });
 retry.addEventListener('click', loadIndex);
 document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && takeoffPlaying) {
+    event.preventDefault();
+    skipTakeoff();
+    return;
+  }
   if (event.key === 'Escape' && dialog.open) {
     event.preventDefault();
     dialog.close();
@@ -301,8 +405,9 @@ if (document.body.classList.contains('home-page')) {
   const sectionObserver = new IntersectionObserver((observations) => {
     observations.forEach(observation => {
       if (!observation.isIntersecting) return;
-        const homePath = new URL('/', location.href).pathname;
+      $$('.site-nav a').forEach(link => {
         const homePath = new URL($$('.site-nav a')[0].href).pathname;
+        link.classList.toggle('is-current', observation.target.classList.contains('flight-hero') ? new URL(link.href).pathname === homePath : link.dataset.navSection === observation.target.id);
       });
     });
   }, { rootMargin: '-15% 0px -65% 0px' });
@@ -329,5 +434,7 @@ addEventListener('pagehide', event => {
   clearTimeout(toastTimer);
   clearTimeout(searchTimer);
   clearTimeout(dossierTimer);
+  clearInterval(takeoffTimer);
+  clearTimeout(returnTimer);
   updatePreferences();
 });
