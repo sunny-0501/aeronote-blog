@@ -1,0 +1,3 @@
+name: Aeronote
+version: 1.0.0
+# All scene assets are local; no external runtime services are needed.

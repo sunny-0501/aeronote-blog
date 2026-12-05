@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="day" data-motion="on">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="<%= page.description || config.description %>" />
+  <meta name="theme-color" content="#F3F7F9" />
+  <title><%= page.title ? page.title + ' · ' : '' %><%= config.title %></title>
+  <link rel="icon" href="<%- url_for('/images/aeronote-mark.svg') %>" type="image/svg+xml" />
+  <link rel="alternate" type="application/atom+xml" title="<%= config.title %>" href="<%- url_for('/atom.xml') %>" />
+  <link rel="stylesheet" href="<%- url_for('/css/fonts.css') %>" />
+  <link rel="stylesheet" href="<%- url_for('/css/aeronote.css') %>" />
+  <script>try{const t=localStorage.getItem('aeronote-theme');const m=localStorage.getItem('aeronote-motion');document.documentElement.dataset.theme=t==='night'?'night':'day';document.documentElement.dataset.motion=m==='off'||(m===null&&matchMedia('(prefers-reduced-motion: reduce)').matches)?'off':'on'}catch{if(matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.dataset.motion='off'}</script>
+</head>
+<body class="<%= is_home() ? 'home-page' : is_post() ? 'post-page' : 'inner-page' %>">
+  <%- partial('_partial/icons') %>
+  <a class="skip-link" href="#main">跳到正文</a>
+  <div class="reading-progress" aria-hidden="true"></div>
+  <%- partial('_partial/header') %>
+  <%- body %>
+  <%- partial('_partial/footer') %>
+  <dialog class="search-dialog" id="search-dialog" aria-labelledby="search-title" data-source="<%- url_for('/search.xml') %>">
+    <div class="search-top"><h2 id="search-title">找一篇航文</h2><button class="icon-button" type="button" data-search-close aria-label="关闭搜索"><svg class="icon"><use href="#i-close" /></svg></button></div>
+    <label class="search-field"><svg class="icon"><use href="#i-search" /></svg><input type="search" id="search-input" placeholder="试试「机翼」或「飞机」" aria-label="搜索文章" autocomplete="off" /><kbd>Esc</kbd></label>
+    <p class="search-status" role="status" aria-live="polite">输入关键词，搜索全部文章。</p>
+    <div class="search-results"></div>
+    <button class="text-button search-retry" type="button" hidden>重新加载文章</button>
+    <div class="search-bottom"><span>让好奇心，找到下一站。</span><span>Ctrl / ⌘ K</span></div>
+  </dialog>
+  <button class="back-top icon-button" type="button" aria-label="回到顶部"><svg class="icon"><use href="#i-up" /></svg></button>
+  <div class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="<%- url_for('/js/aeronote.js') %>"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+<footer class="site-footer wrap">
+  <div class="footer-main"><a class="footer-brand" href="<%- url_for('/') %>">aeronote<span>给每一次抬头，一个理由。</span></a><div class="footer-links"><a href="<%- url_for('/archives/') %>">所有文章</a><a href="<%- url_for('/about/') %>">关于航志</a><a href="<%- url_for('/atom.xml') %>" aria-label="订阅 Atom RSS">RSS <svg class="icon"><use href="#i-rss" /></svg></a></div><a class="footer-flight" href="#main" aria-label="回到页面顶部"><svg class="icon"><use href="#i-plane" /></svg><span>保持好奇，继续飞行。</span></a></div>
+  <div class="footer-bottom"><span>© <%= new Date().getFullYear() %> <%= config.author %> · 晴空航志</span><span>写给热爱天空的人 <span aria-hidden="true">↗</span></span><span>Built with Hexo, made for the sky.</span></div>
+</footer>

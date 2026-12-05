@@ -1,0 +1,30 @@
+<%
+const type = page.layout;
+const about = ['about','explore'].includes(type);
+const collections = type === 'categories' ? site.categories.toArray() : type === 'tags' ? site.tags.toArray() : [];
+const albums = site.data.gallery?.albums || [];
+const album = albums.find(item => item.slug === page.album);
+const title = about ? '关于晴空航志' : type === 'rss' ? '下一次更新，阅读器里见。' : page.title || '沿途记录';
+%>
+<main class="page-main wrap" id="main">
+  <nav class="breadcrumb" aria-label="当前位置"><a href="<%- url_for('/') %>">晴空航志</a><span>/</span><span><%= title %></span></nav>
+  <% if (about) { %>
+  <div class="about-layout"><div><p class="section-kicker"><svg class="icon"><use href="#i-plane" /></svg> 关于航志</p><h1>因为热爱，<br />目光总会停在天空。</h1><p>你好，我是 sunny。这里是晴空航志，一本写给热爱飞机、也喜欢抬头看云的人的航空手记。</p><p>一片弯曲的机翼、一圈发动机锯齿、一扇舷窗之外的光，都是值得追问的起点。这里记录航空知识与机型观察，也给旅途中的细小发现留一个位置。</p><div class="about-topics"><span>飞行原理</span><span>机型观察</span><span>云端手记</span></div><a class="primary-button" href="<%- url_for('/archives/') %>">读一篇航文 <svg class="icon"><use href="#i-diagonal" /></svg></a></div><figure class="about-visual"><img src="<%- url_for('/images/wing-clouds.jpg') %>" alt="飞机机翼与连绵云海" width="600" height="700" /><span>A little closer to the sky.</span></figure></div>
+  <div class="legacy-notice"><p>这里写下机翼、飞行和云端的观察。想从头开始阅读，可以浏览飞行日志；也可以把 RSS 加入你的阅读器。</p><div class="archive-tags"><a class="tag-link" href="<%- url_for('/archives/') %>">飞行日志</a><a class="tag-link" href="<%- url_for('/rss/') %>">RSS 订阅</a></div></div>
+  <% } else { %>
+  <header class="page-heading"><p class="section-kicker"><svg class="icon"><use href="#i-compass" /></svg> 沿着好奇心，继续探索</p><h1><%= title %></h1></header>
+  <% if (type === 'rss') { const feedUrl = config.url.replace(/\/$/,'') + '/atom.xml'; %>
+    <div class="rss-box"><p>把下面的地址加入你常用的 RSS 阅读器。每当有新的文章，更新会自己抵达。</p><code data-feed-url><%= feedUrl %></code><div class="rss-actions"><button class="primary-button" type="button" data-copy-feed>复制订阅地址 <svg class="icon"><use href="#i-rss" /></svg></button><a class="subtle-link" href="<%- url_for('/atom.xml') %>">查看 Atom Feed <svg class="icon"><use href="#i-diagonal" /></svg></a></div></div>
+  <% } else if (type === 'categories' || type === 'tags') { %>
+    <nav class="archive-tags" aria-label="<%= type === 'categories' ? '全部分类' : '全部标签' %>"><% collections.forEach(item => { %><a class="tag-link" href="<%- url_for(item.path) %>"><%= item.name %> <span><%= item.length %></span></a><% }); %></nav>
+  <% } else if (type === 'gallery') { %>
+    <div class="link-list"><% albums.forEach(item => { %><a href="<%- url_for('/gallery/'+item.slug+'/') %>"><img class="legacy-cover" src="<%- url_for(item.cover) %>" alt="<%= item.title %>" width="600" height="360" loading="lazy" /><strong><%= item.title %></strong><p><%= item.description %> / <%= item.photos.length %> 张</p></a><% }); %></div>
+  <% } else if (type === 'gallery-album' && album) { %>
+    <div class="legacy-gallery"><% album.photos.forEach(photo => { %><figure><a href="<%- url_for(photo.src) %>" target="_blank" rel="noopener"><img src="<%- url_for(photo.src) %>" alt="<%= photo.alt || photo.title %>" width="800" height="500" loading="lazy" /></a><figcaption><%= photo.title %></figcaption></figure><% }); %></div>
+  <% } else if (type === 'links') { %>
+    <p class="prose">沿途收藏的站点。推荐不表示双方已交换友链。</p><div class="link-list"><% (site.data.friends || []).forEach(friend => { %><a href="<%= friend.url %>" target="_blank" rel="noopener noreferrer"><strong><%= friend.name %> ↗</strong><p><%= friend.description %></p></a><% }); %></div>
+  <% } else if (type === 'guestbook') { %>
+    <div class="legacy-notice"><p>旧日的码头信箱入口仍在这里。也欢迎沿着收藏的友链，再去别处逛一逛。</p><a class="subtle-link" href="<%- url_for('/links/') %>">前往友链收藏 <svg class="icon"><use href="#i-diagonal" /></svg></a></div>
+  <% } else { %><div class="prose"><%- page.content || '' %></div><a class="subtle-link" href="<%- url_for('/archives/') %>">浏览全部文章 <svg class="icon"><use href="#i-diagonal" /></svg></a><% } %>
+  <% } %>
+</main>

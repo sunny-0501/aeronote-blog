@@ -1,0 +1,18 @@
+<%
+const category = page.categories && page.categories.length ? page.categories.first() : null;
+const text = (page.content || '').replace(/<[^>]*>/g, '').replace(/\s+/g, '');
+const minutes = Math.max(1, Math.ceil(text.length / 350));
+const images = {wing:'wing-clouds.jpg', aircraft:'aircraft-runway.jpg', clouds:'cloud-window.jpg', wingtip:'wing-sunset.jpg'};
+const ordered = site.posts.sort('date', -1).toArray();
+const index = ordered.findIndex(p => p.path === page.path);
+const newer = index > 0 ? ordered[index - 1] : null;
+const older = ordered[index + 1];
+const tableOfContents = toc(page.content, {list_number:false, min_depth:2, max_depth:3});
+%>
+<main class="page-main wrap" id="main">
+  <nav class="breadcrumb" aria-label="当前位置"><a href="<%- url_for('/') %>">晴空航志</a><span>/</span><a href="<%- url_for('/archives/') %>">航空日志</a><span>/</span><span>正在阅读</span></nav>
+  <header class="post-header"><div class="post-meta"><% if (category) { %><a class="category-label" href="<%- url_for(category.path) %>"><i aria-hidden="true"></i><%= category.name %></a><% } %><time datetime="<%= date(page.date,'YYYY-MM-DD') %>"><%= date(page.date,'YYYY.MM.DD') %></time><span><%= minutes %> 分钟阅读</span><span><%= config.author %></span></div><h1><%= page.title %></h1><% if (page.description) { %><p><%= page.description %></p><% } %></header>
+  <% if (page.aviation) { %><img class="post-cover" src="<%- url_for('/images/' + (images[page.art] || images.aircraft)) %>" alt="航空主题摄影" width="1280" height="350" fetchpriority="high" /><% } %>
+  <div class="post-layout"><article><div class="prose"><%- page.content %></div><% if(page.tags && page.tags.length) { %><nav class="post-tags" aria-label="文章标签"><% page.tags.toArray().forEach(tag => { %><a class="tag-link" href="<%- url_for(tag.path) %>"># <%= tag.name %></a><% }); %></nav><% } %><div class="post-end"><span>此篇飞行日志，记录到这里。</span><a href="<%- url_for('/archives/') %>">继续探索更多文章 <span aria-hidden="true">↗</span></a></div></article><aside class="post-aside" aria-label="文章目录"><p class="post-aside__title">本次阅读航线</p><%- tableOfContents %><a class="post-aside__rss" href="<%- url_for('/rss/') %>">订阅飞行来信 <svg class="icon"><use href="#i-rss" /></svg></a></aside></div>
+  <nav class="post-navigation" aria-label="相邻文章"><% if(newer) { %><a href="<%- url_for(newer.path) %>"><span>上一篇</span><strong><%= newer.title %></strong></a><% } %><% if(older) { %><a href="<%- url_for(older.path) %>"><span>下一篇</span><strong><%= older.title %></strong></a><% } %></nav>
+</main>

@@ -1,0 +1,1269 @@
+import * as THREE from './vendor/three.module.min.js';
+
+const TAU = Math.PI * 2;
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smoothstep = (t) => (t = clamp(t, 0, 1)) * t * (3 - 2 * t);
+const BASE_BANK = -0.022;
+const BASE_PITCH = -0.022;
+const VIEW_DIRECTION = new THREE.Vector3(-8, 4.5, 9).normalize();
+const VIEW_TARGET = new THREE.Vector3(0.2, 0.32, 0.1);
+
+function seededRandom(seed) {
+  return () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+// Monotone cubic interpolation keeps the nose and tail smooth without overshoot.
+function profileSampler(rows) {
+  const slopes = rows.map((row, i) => row.map((value, channel) => {
+    if (!channel) return 0;
+    if (i === 0) return (rows[1][channel] - value) / (rows[1][0] - row[0]);
+    if (i === rows.length - 1) {
+      return (value - rows[i - 1][channel]) / (row[0] - rows[i - 1][0]);
+    }
+    const before = (value - rows[i - 1][channel]) / (row[0] - rows[i - 1][0]);
+    const after = (rows[i + 1][channel] - value) / (rows[i + 1][0] - row[0]);
+    if (before * after <= 0) return 0;
+    const h0 = row[0] - rows[i - 1][0];
+    const h1 = rows[i + 1][0] - row[0];
+    const w0 = 2 * h1 + h0;
+    const w1 = h1 + 2 * h0;
+    return (w0 + w1) / (w0 / before + w1 / after);
+  }));
+  return (x) => {
+    x = clamp(x, rows[0][0], rows[rows.length - 1][0]);
+    let index = 0;
+    while (index < rows.length - 2 && rows[index + 1][0] < x) index += 1;
+    const a = rows[index];
+    const b = rows[index + 1];
+    const h = b[0] - a[0];
+    const t = (x - a[0]) / h;
+    const t2 = t * t;
+    const t3 = t2 * t;
+    const values = [x];
+    for (let channel = 1; channel < a.length; channel += 1) {
+      values.push((2 * t3 - 3 * t2 + 1) * a[channel]
+        + (t3 - 2 * t2 + t) * h * slopes[index][channel]
+        + (-2 * t3 + 3 * t2) * b[channel]
+        + (t3 - t2) * h * slopes[index + 1][channel]);
+    }
+    return values;
+  };
+}
+
+function geometryFrom(positions, indices) {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  if (indices) geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function mergeGeometry(geometries) {
+  const positions = [];
+  const indices = [];
+  let offset = 0;
+  for (const geometry of geometries) {
+    const attribute = geometry.getAttribute('position');
+    positions.push(...attribute.array);
+    if (geometry.index) {
+      for (const index of geometry.index.array) indices.push(index + offset);
+    } else {
+      for (let index = 0; index < attribute.count; index += 1) indices.push(index + offset);
+    }
+    offset += attribute.count;
+    geometry.dispose();
+  }
+  return geometryFrom(positions, indices);
+}
+
+function surfacePoint(sample, x, angle, offset = 0) {
+  const row = sample(x);
+  return [x, row[3] + (row[1] + offset) * Math.cos(angle),
+    (row[2] + offset) * Math.sin(angle)];
+}
+
+function smoothRingSeam(geometry, rows, columns) {
+  const normals = geometry.getAttribute('normal');
+  const normal = new THREE.Vector3();
+  const other = new THREE.Vector3();
+  for (let row = 0; row <= rows; row += 1) {
+    const first = row * (columns + 1);
+    const last = first + columns;
+    normal.fromBufferAttribute(normals, first).add(other.fromBufferAttribute(normals, last)).normalize();
+    normals.setXYZ(first, normal.x, normal.y, normal.z);
+    normals.setXYZ(last, normal.x, normal.y, normal.z);
+  }
+}
+
+function makeFuselage(rows, colored = true, lengthSegments = colored ? 152 : 40, radialSegments = colored ? 64 : 24) {
+  const sample = profileSampler(rows);
+  const positions = [];
+  const indices = [];
+  const colors = [];
+  const upper = new THREE.Color(0xffffff);
+  const lower = new THREE.Color(0xb8c7d1);
+  const shade = new THREE.Color();
+  for (let i = 0; i <= lengthSegments; i += 1) {
+    const x = lerp(rows[0][0], rows[rows.length - 1][0], i / lengthSegments);
+    for (let j = 0; j <= radialSegments; j += 1) {
+      const angle = j / radialSegments * TAU;
+      positions.push(...surfacePoint(sample, x, angle));
+      if (colored) {
+        shade.copy(lower).lerp(upper, smoothstep((Math.cos(angle) + 1) / 1.65));
+        colors.push(shade.r, shade.g, shade.b);
+      }
+      if (i < lengthSegments && j < radialSegments) {
+        const a = i * (radialSegments + 1) + j;
+        const b = a + 1;
+        const c = a + radialSegments + 1;
+        indices.push(a, b, c, b, c + 1, c);
+      }
+    }
+  }
+  const geometry = geometryFrom(positions, indices);
+  if (colored) geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  smoothRingSeam(geometry, lengthSegments, radialSegments);
+  return { geometry, sample };
+}
+
+function orientSurface(positions, indices, sample) {
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const outward = new THREE.Vector3();
+  for (let triangle = 0; triangle < indices.length; triangle += 3) {
+    a.fromArray(positions, indices[triangle] * 3);
+    b.fromArray(positions, indices[triangle + 1] * 3);
+    c.fromArray(positions, indices[triangle + 2] * 3);
+    const normal = b.sub(a).cross(c.sub(a));
+    if (normal.lengthSq() < 1e-16) continue;
+    outward.set(0, a.y - sample(a.x)[3], a.z);
+    if (normal.dot(outward) < 0) {
+      for (let i = 0; i < indices.length; i += 3) {
+        [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
+      }
+    }
+    break;
+  }
+  return geometryFrom(positions, indices);
+}
+
+function paintStrip(sample, start, end, top, bottom, side, offset = 0.008) {
+  const positions = [];
+  const indices = [];
+  const segments = 104;
+  const across = 8;
+  for (let i = 0; i <= segments; i += 1) {
+    const t = i / segments;
+    const x = lerp(start, end, t);
+    for (let j = 0; j <= across; j += 1) {
+      positions.push(...surfacePoint(sample, x, side * lerp(top(x, t), bottom(x, t), j / across), offset));
+      if (i < segments && j < across) {
+        const a = i * (across + 1) + j;
+        indices.push(a, a + 1, a + across + 1, a + 1, a + across + 2, a + across + 1);
+      }
+    }
+  }
+  return orientSurface(positions, indices, sample);
+}
+
+function cockpitPatch(sample, corners, side, offset, expansion = 1) {
+  const positions = [];
+  const indices = [];
+  const center = corners.reduce((sum, p) => [sum[0] + p[0] / 4, sum[1] + p[1] / 4], [0, 0]);
+  const points = corners.map((p) => [lerp(center[0], p[0], expansion), lerp(center[1], p[1], expansion)]);
+  for (let i = 0; i <= 10; i += 1) {
+    for (let j = 0; j <= 6; j += 1) {
+      const u = i / 10;
+      const v = j / 6;
+      const x = lerp(lerp(points[0][0], points[1][0], u), lerp(points[3][0], points[2][0], u), v);
+      const angle = lerp(lerp(points[0][1], points[1][1], u), lerp(points[3][1], points[2][1], u), v);
+      positions.push(...surfacePoint(sample, x, side * angle, offset));
+      if (i < 10 && j < 6) {
+        const a = i * 7 + j;
+        indices.push(a, a + 1, a + 7, a + 1, a + 8, a + 7);
+      }
+    }
+  }
+  return orientSurface(positions, indices, sample);
+}
+
+function roundedRectangle(width, height, radius, steps = 5) {
+  const points = [];
+  for (let corner = 0; corner < 4; corner += 1) {
+    const angle = corner * Math.PI / 2;
+    const cx = (corner === 0 || corner === 3 ? 1 : -1) * (width / 2 - radius);
+    const cy = (corner < 2 ? 1 : -1) * (height / 2 - radius);
+    for (let j = 0; j <= steps; j += 1) {
+      const a = angle + j / steps * Math.PI / 2;
+      points.push([cx + Math.cos(a) * radius, cy + Math.sin(a) * radius]);
+    }
+  }
+  return points;
+}
+
+function cabinDetails(sample, config, materials) {
+  const group = new THREE.Group();
+  const windowParts = [];
+  const frameParts = [];
+  const doorLines = [];
+  const doors = [-4.02, -0.9, 2.0, 3.63].map((x) => x * config.stretch);
+  const mapPoint = (x, y, side, offset) => {
+    const row = sample(x);
+    const angle = Math.acos(clamp((y - row[3]) / row[1], -0.98, 0.98));
+    return surfacePoint(sample, x, side * angle, offset);
+  };
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < config.windows; i += 1) {
+      const x = lerp(-4.15, 3.9, i / (config.windows - 1)) * config.stretch;
+      if (doors.some((door) => Math.abs(door - x) < 0.13)) continue;
+      for (const frame of [true, false]) {
+        const points = roundedRectangle(frame ? 0.106 : 0.082, frame ? 0.156 : 0.133, 0.026);
+        const positions = mapPoint(x, 0.19, side, frame ? 0.009 : 0.015);
+        const indices = [];
+        for (const point of points) positions.push(...mapPoint(x + point[0], 0.19 + point[1], side, frame ? 0.009 : 0.015));
+        for (let p = 0; p < points.length; p += 1) indices.push(0, p + 1, (p + 1) % points.length + 1);
+        (frame ? frameParts : windowParts).push(orientSurface(positions, indices, sample));
+      }
+    }
+    for (const x of doors) {
+      const points = roundedRectangle(0.19, 0.51, 0.048, 6);
+      for (let i = 0; i < points.length; i += 1) {
+        const a = points[i];
+        const b = points[(i + 1) % points.length];
+        doorLines.push(...mapPoint(x + a[0], 0.10 + a[1], side, 0.013),
+          ...mapPoint(x + b[0], 0.10 + b[1], side, 0.013));
+      }
+      // Small recessed handle, kept geometric rather than a texture or label.
+      doorLines.push(...mapPoint(x - 0.035, 0.065, side, 0.015),
+        ...mapPoint(x + 0.035, 0.065, side, 0.015));
+    }
+  }
+  group.add(new THREE.Mesh(mergeGeometry(frameParts), materials.frame));
+  group.add(new THREE.Mesh(mergeGeometry(windowParts), materials.glass));
+  const lines = new THREE.BufferGeometry();
+  lines.setAttribute('position', new THREE.Float32BufferAttribute(doorLines, 3));
+  group.add(new THREE.LineSegments(lines, materials.doorLine));
+  return group;
+}
+
+// A closed NACA-style airfoil loft, including camber, taper, sweep and wing flex.
+// Rows: span, leading-edge X, chord, rise, thickness/chord.
+function airfoilGeometry(rows, { vertical = false, segments = 64, materialAt = () => 0 } = {}) {
+  const sample = profileSampler(rows);
+  const around = 48;
+  const positions = [];
+  const indices = [];
+  const groups = [];
+  let groupMaterial = -1;
+  let groupStart = 0;
+  for (let i = 0; i <= segments; i += 1) {
+    const span = lerp(rows[0][0], rows[rows.length - 1][0], i / segments);
+    const row = sample(span);
+    for (let j = 0; j <= around; j += 1) {
+      const angle = j / around * TAU;
+      const u = (1 - Math.cos(angle)) / 2;
+      const thickness = 5 * row[4] * row[2] * (0.2969 * Math.sqrt(u) - 0.126 * u
+        - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1036 * u ** 4);
+      const camber = vertical ? 0 : Math.sin(Math.PI * u) * row[2] * 0.018;
+      const offset = Math.sign(Math.sin(angle)) * thickness;
+      const x = row[1] + row[2] * u;
+      positions.push(x, vertical ? span : row[3] + camber + offset,
+        vertical ? row[3] + offset : span);
+      if (i < segments && j < around) {
+        const material = materialAt(span, u);
+        if (material !== groupMaterial) {
+          if (groupMaterial !== -1) groups.push([groupStart, indices.length - groupStart, groupMaterial]);
+          groupStart = indices.length;
+          groupMaterial = material;
+        }
+        const a = i * (around + 1) + j;
+        const b = a + 1;
+        const c = a + around + 1;
+        if (vertical) indices.push(a, b, c, b, c + 1, c);
+        else indices.push(a, c, b, b, c, c + 1);
+      }
+    }
+  }
+  groups.push([groupStart, indices.length - groupStart, groupMaterial]);
+  // Close both ends; the root is hidden inside the fuselage.
+  for (const end of [0, segments]) {
+    const row = sample(end ? rows[rows.length - 1][0] : rows[0][0]);
+    const center = positions.length / 3;
+    positions.push(row[1] + row[2] / 2, vertical ? row[0] : row[3], vertical ? row[3] : row[0]);
+    const start = indices.length;
+    for (let j = 0; j < around; j += 1) {
+      const a = end * (around + 1) + j;
+      if ((end === 0) !== vertical) indices.push(center, a + 1, a);
+      else indices.push(center, a, a + 1);
+    }
+    groups.push([start, indices.length - start, materialAt(row[0], 0.5)]);
+  }
+  const geometry = geometryFrom(positions, indices);
+  smoothRingSeam(geometry, segments, around);
+  for (const group of groups) geometry.addGroup(...group);
+  return geometry;
+}
+
+function revolvedGeometry(points, { chevrons = false, materials = false, along = 64, around = 64 } = {}) {
+  const curve = new THREE.CatmullRomCurve3(points.map(([x, radius]) => new THREE.Vector3(x, radius, 0)), false, 'centripetal');
+  const positions = [];
+  const indices = [];
+  const geometryGroups = [];
+  let previousMaterial = -1;
+  let start = 0;
+  for (let i = 0; i <= along; i += 1) {
+    const t = i / along;
+    const p = curve.getPoint(t);
+    for (let j = 0; j <= around; j += 1) {
+      const angle = j / around * TAU;
+      const tooth = chevrons ? Math.cos(angle * 12) * 0.045 * (Math.exp(-t * 70) + Math.exp(-(1 - t) * 70)) : 0;
+      positions.push(p.x + tooth, p.y * Math.cos(angle), p.y * Math.sin(angle));
+      if (i < along && j < around) {
+        const material = materials ? (t < 0.35 ? 0 : t < 0.64 ? 1 : 2) : 0;
+        if (material !== previousMaterial) {
+          if (previousMaterial !== -1) geometryGroups.push([start, indices.length - start, previousMaterial]);
+          start = indices.length;
+          previousMaterial = material;
+        }
+        const a = i * (around + 1) + j;
+        const b = a + 1;
+        const c = a + around + 1;
+        indices.push(a, c, b, b, c, c + 1);
+      }
+    }
+  }
+  geometryGroups.push([start, indices.length - start, previousMaterial]);
+  const geometry = geometryFrom(positions, indices);
+  smoothRingSeam(geometry, along, around);
+  for (const group of geometryGroups) geometry.addGroup(...group);
+  return geometry;
+}
+
+function fanGeometry() {
+  const positions = [];
+  const indices = [];
+  for (let blade = 0; blade < 22; blade += 1) {
+    const base = positions.length / 3;
+    for (let i = 0; i <= 7; i += 1) {
+      const t = i / 7;
+      const radius = lerp(0.095, 0.354, t);
+      for (let j = 0; j <= 3; j += 1) {
+        const v = j / 3;
+        const angle = blade / 22 * TAU + 0.34 * t * t + (v - 0.5) * lerp(0.33, 0.20, t);
+        positions.push(-0.59 + 0.065 * (v - 0.5) + 0.065 * t, radius * Math.cos(angle), radius * Math.sin(angle));
+        if (i < 7 && j < 3) {
+          const a = base + i * 4 + j;
+          indices.push(a, a + 4, a + 1, a + 1, a + 4, a + 5);
+        }
+      }
+    }
+  }
+  return geometryFrom(positions, indices);
+}
+
+function makeEngine(config, materials) {
+  const group = new THREE.Group();
+  const shell = revolvedGeometry([
+    [0.72, 0.36], [0.50, 0.415], [0.04, 0.495], [-0.46, 0.515],
+    [-0.78, 0.493], [-0.89, 0.468], [-0.925, 0.44], [-0.90, 0.414],
+    [-0.83, 0.389], [-0.58, 0.365], [-0.23, 0.35], [0.15, 0.337], [0.72, 0.315],
+  ], { chevrons: !config.airbus, materials: true });
+  group.add(new THREE.Mesh(shell, [materials.wing, materials.lip, materials.intake]));
+  const fan = new THREE.Group();
+  fan.name = 'fan';
+  fan.add(new THREE.Mesh(fanGeometry(), materials.fan));
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.36, 64), materials.intake);
+  disc.rotation.y = -Math.PI / 2;
+  disc.position.x = -0.39;
+  group.add(disc);
+  const spinner = revolvedGeometry([[-0.40, 0.112], [-0.52, 0.105], [-0.65, 0.075], [-0.73, 0.032], [-0.75, 0.001]], { along: 32, around: 40 });
+  fan.add(new THREE.Mesh(spinner, materials.spinner));
+  group.add(fan);
+  group.add(new THREE.Mesh(revolvedGeometry([[1.03, 0.015], [0.91, 0.11], [0.64, 0.205], [0.35, 0.225]], { along: 32, around: 40 }), materials.exhaust));
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.497, 0.494, 0.021, 64, 1, true), materials.orange);
+  band.rotation.z = Math.PI / 2;
+  band.position.x = 0.055;
+  group.add(band);
+  if (config.airbus) group.scale.set(1.03, 1.06, 1.06);
+  return group;
+}
+
+function makeContrailGeometry() {
+  const positions = [];
+  const indices = [];
+  const uvs = [];
+  for (let i = 0; i <= 40; i += 1) {
+    const t = i / 40;
+    const x = lerp(0.65, 17, t);
+    const width = lerp(0.012, 0.12, t);
+    const y = -0.85 - 0.12 * t + Math.sin(t * Math.PI) * 0.045;
+    for (const side of [-1, 1]) {
+      positions.push(x, y + side * width * 0.85, side * width * 0.53);
+      uvs.push(t, (side + 1) / 2);
+    }
+    if (i < 40) {
+      const a = i * 2;
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+  const geometry = geometryFrom(positions, indices);
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  return geometry;
+}
+
+function aircraftConfig(model) {
+  const airbus = model === 'a350';
+  return {
+    airbus,
+    stretch: airbus ? 1.035 : 1,
+    windows: airbus ? 52 : 49,
+    rows: airbus ? [
+      [-6.12, 0.001, 0.001, -0.015], [-6.00, 0.13, 0.12, -0.005],
+      [-5.78, 0.28, 0.27, 0.02], [-5.43, 0.43, 0.43, 0.04],
+      [-4.88, 0.575, 0.58, 0.05], [-4.05, 0.65, 0.645, 0.05],
+      [-2.2, 0.66, 0.65, 0.05], [1.75, 0.65, 0.64, 0.05],
+      [3.0, 0.60, 0.585, 0.075], [3.92, 0.48, 0.465, 0.13],
+      [4.7, 0.30, 0.285, 0.20], [5.45, 0.125, 0.12, 0.26],
+      [5.98, 0.035, 0.035, 0.29], [6.15, 0.001, 0.001, 0.30],
+    ] : [
+      [-5.90, 0.001, 0.001, -0.04], [-5.78, 0.14, 0.13, -0.025],
+      [-5.52, 0.30, 0.29, 0.01], [-5.10, 0.46, 0.455, 0.035],
+      [-4.55, 0.57, 0.565, 0.045], [-3.75, 0.62, 0.61, 0.045],
+      [-2.3, 0.63, 0.62, 0.045], [1.65, 0.62, 0.61, 0.045],
+      [2.9, 0.58, 0.57, 0.06], [3.75, 0.48, 0.46, 0.10],
+      [4.55, 0.32, 0.30, 0.16], [5.25, 0.15, 0.145, 0.22],
+      [5.75, 0.05, 0.05, 0.25], [5.93, 0.001, 0.001, 0.26],
+    ],
+  };
+}
+
+function makeAircraft(model, materials) {
+  const config = aircraftConfig(model);
+  const group = new THREE.Group();
+  group.name = model;
+  const { geometry, sample } = makeFuselage(config.rows);
+  group.add(new THREE.Mesh(geometry, materials.body));
+  const sweep = (x) => lerp(Math.PI, 2.13 - 1.36 * smoothstep((x + 2.5) / 8.2),
+    smoothstep((x + 5.15 * config.stretch) / 0.85));
+  const navy = [];
+  const accents = [];
+  for (const side of [-1, 1]) {
+    navy.push(paintStrip(sample, -5.15 * config.stretch, 5.65 * config.stretch, sweep, () => Math.PI, side));
+    accents.push(paintStrip(sample, -2.9, 5.35 * config.stretch,
+      (x, t) => sweep(x) - 0.012 - 0.034 * Math.sin(Math.PI * t),
+      (x) => sweep(x) - 0.012, side, 0.011));
+  }
+  group.add(new THREE.Mesh(mergeGeometry(navy), materials.navy));
+  group.add(new THREE.Mesh(mergeGeometry(accents), materials.orange));
+  group.add(cabinDetails(sample, config, materials));
+
+  const cockpit = [];
+  const frames = [];
+  const masks = [];
+  const noseOffset = config.airbus ? -0.19 : 0;
+  const panels = [
+    [[-5.32, 0.15], [-4.94, 0.20], [-4.86, 0.87], [-5.24, 0.82]],
+    [[-4.90, 0.23], [-4.53, 0.40], [-4.47, 1.13], [-4.82, 1.01]],
+    [[-4.49, 0.43], [-4.20, 0.57], [-4.15, 1.20], [-4.43, 1.16]],
+  ];
+  for (const side of [-1, 1]) {
+    if (config.airbus) {
+      masks.push(cockpitPatch(sample,
+        [[-5.58, 0.07], [-4.26, 0.40], [-4.23, 1.32], [-5.48, 1.0]], side, 0.012));
+    }
+    for (const panel of panels) {
+      const corners = panel.map(([x, angle]) => [x + noseOffset, angle]);
+      frames.push(cockpitPatch(sample, corners, side, 0.017, 1.055));
+      cockpit.push(cockpitPatch(sample, corners, side, 0.024));
+    }
+  }
+  if (masks.length) group.add(new THREE.Mesh(mergeGeometry(masks), materials.mask));
+  group.add(new THREE.Mesh(mergeGeometry(frames), config.airbus ? materials.mask : materials.frame));
+  group.add(new THREE.Mesh(mergeGeometry(cockpit), materials.cockpit));
+
+  const wingRows = config.airbus ? [
+    [0.43, -1.16, 3.38, -0.16, 0.115], [1.2, -0.83, 2.94, -0.08, 0.105],
+    [2.5, -0.02, 2.12, 0.05, 0.095], [4.1, 1.14, 1.14, 0.30, 0.085],
+    [5.25, 2.02, 0.55, 0.63, 0.075], [5.67, 2.37, 0.34, 0.89, 0.07],
+    [5.83, 2.57, 0.25, 1.22, 0.065], [5.88, 2.71, 0.10, 1.53, 0.055],
+  ] : [
+    [0.43, -1.19, 3.49, -0.16, 0.115], [1.2, -0.87, 3.03, -0.08, 0.105],
+    [2.5, -0.01, 2.10, 0.06, 0.093], [4.15, 1.15, 1.19, 0.31, 0.082],
+    [5.16, 2.04, 0.61, 0.61, 0.07], [5.69, 2.66, 0.27, 0.82, 0.06],
+    [5.95, 3.00, 0.045, 0.91, 0.055],
+  ];
+  const wingSample = profileSampler(wingRows);
+  const wing = airfoilGeometry(wingRows, {
+    segments: config.airbus ? 96 : 64, materialAt: (span) => span > 5.7 ? 1 : 0,
+  });
+  const tailRows = [
+    [0.28, 3.44 * config.stretch, 1.93, 0.28, 0.10],
+    [0.9, 3.86 * config.stretch, 1.48, 0.34, 0.09],
+    [1.8, 4.52 * config.stretch, 0.87, 0.49, 0.075],
+    [2.52, 5.10 * config.stretch, 0.26, 0.68, 0.065],
+    [2.61, 5.25 * config.stretch, 0.055, 0.71, 0.06],
+  ];
+  const stabilizer = airfoilGeometry(tailRows, { segments: 36 });
+  const seamPositions = [];
+  const fans = [];
+  const engine = makeEngine(config, materials);
+  const pylonRows = [
+    [-1.57, 0.001, 0.001, -0.27], [-1.25, 0.15, 0.065, -0.22],
+    [-0.75, 0.29, 0.078, -0.20], [-0.04, 0.16, 0.065, -0.18], [0.42, 0.001, 0.001, -0.16],
+  ];
+  const pylon = makeFuselage(pylonRows, false).geometry;
+  const fairing = makeFuselage([
+    [-0.56, 0.001, 0.001, 0], [-0.36, 0.06, 0.075, 0],
+    [0.06, 0.065, 0.078, 0], [0.43, 0.032, 0.035, 0.02], [0.68, 0.001, 0.001, 0.04],
+  ], false).geometry;
+  const navGeometry = new THREE.SphereGeometry(0.027, 10, 8);
+  for (const side of [-1, 1]) {
+    const wingMesh = new THREE.Mesh(wing, [materials.wing, materials.orange]);
+    wingMesh.scale.z = side;
+    group.add(wingMesh);
+    const tail = new THREE.Mesh(stabilizer, materials.wing);
+    tail.scale.z = side;
+    group.add(tail);
+    const nacelle = side === -1 ? engine : engine.clone(true);
+    nacelle.position.set(-1.25, -0.80, side * 2.08);
+    group.add(nacelle);
+    fans.push(nacelle.getObjectByName('fan'));
+    const enginePylon = new THREE.Mesh(pylon, materials.wing);
+    enginePylon.position.z = side * 2.08;
+    group.add(enginePylon);
+    for (const span of [1.48, 2.8, 3.9]) {
+      const row = wingSample(span);
+      const pod = new THREE.Mesh(fairing, materials.wing);
+      pod.position.set(row[1] + row[2] * 0.85, row[3] - 0.10, side * span);
+      group.add(pod);
+    }
+    for (const fraction of [0.19, 0.73]) {
+      for (let i = 0; i < 34; i += 1) {
+        for (const t of [i / 34, (i + 1) / 34]) {
+          const span = lerp(0.95, 5.18, t);
+          const row = wingSample(span);
+          const u = fraction;
+          const thickness = 5 * row[4] * row[2] * (0.2969 * Math.sqrt(u) - 0.126 * u
+            - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1036 * u ** 4);
+          seamPositions.push(row[1] + row[2] * u,
+            row[3] + Math.sin(Math.PI * u) * row[2] * 0.018 + thickness + 0.006, side * span);
+        }
+      }
+    }
+    const last = wingRows[wingRows.length - 1];
+    const light = new THREE.Mesh(navGeometry, side === 1 ? materials.red : materials.green);
+    light.position.set(last[1] + last[2] * 0.5, last[3] + 0.015, side * last[0]);
+    group.add(light);
+  }
+  const seams = new THREE.BufferGeometry();
+  seams.setAttribute('position', new THREE.Float32BufferAttribute(seamPositions, 3));
+  group.add(new THREE.LineSegments(seams, materials.seam));
+  const fin = airfoilGeometry([
+    [0.28, 3.23 * config.stretch, 2.35, 0, 0.12],
+    [0.80, 3.56 * config.stretch, 1.96, 0, 0.105],
+    [1.62, 4.16 * config.stretch, 1.28, 0, 0.085],
+    [2.36, 4.69 * config.stretch, 0.78, 0, 0.07],
+    [config.airbus ? 2.93 : 2.82, 4.98 * config.stretch, 0.52, 0, 0.065],
+  ], { vertical: true, segments: 52, materialAt: (span) => span > 2.12 ? 1 : 0 });
+  group.add(new THREE.Mesh(fin, [materials.navy, materials.orange]));
+  group.rotation.set(BASE_BANK, 0, BASE_PITCH);
+  group.position.y = 0.08;
+  return { group, fans };
+}
+
+function canvasTexture(doc, width, height, draw) {
+  const canvas = doc.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('A 2D canvas is required to paint the flight scene.');
+  draw(context, width, height);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 1;
+  return texture;
+}
+
+function cloudTexture(doc) {
+  return canvasTexture(doc, 512, 256, (ctx) => {
+    const random = seededRandom(787350);
+    for (let i = 0; i < 32; i += 1) {
+      const x = 70 + random() * 370;
+      const y = 107 + Math.sin(x / 86) * 16 + (random() - 0.5) * 52;
+      const radius = 34 + random() * 43;
+      const gradient = ctx.createRadialGradient(x, y, radius * 0.12, x, y, radius);
+      gradient.addColorStop(0, 'rgba(255,255,255,0.76)');
+      gradient.addColorStop(0.54, 'rgba(255,255,255,0.45)');
+      gradient.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+    ctx.globalCompositeOperation = 'source-atop';
+    const shade = ctx.createLinearGradient(0, 55, 0, 210);
+    shade.addColorStop(0, '#ffffff');
+    shade.addColorStop(0.5, '#f0f7fb');
+    shade.addColorStop(1, '#afc6d8');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, 512, 256);
+  });
+}
+
+function contrailTexture(doc) {
+  return canvasTexture(doc, 256, 32, (ctx, width, height) => {
+    const length = ctx.createLinearGradient(0, 0, width, 0);
+    length.addColorStop(0, 'rgba(255,255,255,0)');
+    length.addColorStop(0.07, 'rgba(255,255,255,0.6)');
+    length.addColorStop(0.26, 'rgba(255,255,255,0.5)');
+    length.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = length;
+    ctx.fillRect(0, 0, width, height);
+    ctx.globalCompositeOperation = 'destination-in';
+    const edge = ctx.createLinearGradient(0, 0, 0, height);
+    edge.addColorStop(0, 'rgba(255,255,255,0)');
+    edge.addColorStop(0.5, '#ffffff');
+    edge.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = edge;
+    ctx.fillRect(0, 0, width, height);
+  });
+}
+
+function createMaterials() {
+  const paint = (color, extra = {}) => new THREE.MeshPhysicalMaterial({
+    color, metalness: 0.18, roughness: 0.3, clearcoat: 0.55,
+    clearcoatRoughness: 0.24, envMapIntensity: 0.75, ...extra,
+  });
+  return {
+    body: paint(0xf7fafc, { vertexColors: true }),
+    wing: paint(0xe6eef3, { metalness: 0.27, roughness: 0.34 }),
+    navy: paint(0x122e47, { metalness: 0.28 }),
+    orange: paint(0xbd6039, { metalness: 0.15, roughness: 0.36 }),
+    glass: paint(0x112d40, { roughness: 0.16, metalness: 0.45, clearcoat: 1, envMapIntensity: 1.2 }),
+    cockpit: paint(0x203c50, { roughness: 0.14, metalness: 0.48, clearcoat: 1, envMapIntensity: 1.3 }),
+    frame: paint(0xbacbd5, { metalness: 0.5, roughness: 0.32 }),
+    mask: paint(0x0b1b28, { roughness: 0.34 }),
+    lip: paint(0xc8d6de, { metalness: 0.82, roughness: 0.22, envMapIntensity: 1.2 }),
+    intake: new THREE.MeshStandardMaterial({ color: 0x101b25, metalness: 0.32, roughness: 0.53 }),
+    fan: new THREE.MeshStandardMaterial({ color: 0x465967, metalness: 0.78, roughness: 0.31, side: THREE.DoubleSide }),
+    spinner: paint(0x8ba0ad, { metalness: 0.85, roughness: 0.24 }),
+    exhaust: new THREE.MeshStandardMaterial({ color: 0x465462, metalness: 0.8, roughness: 0.4, side: THREE.DoubleSide }),
+    seam: new THREE.LineBasicMaterial({ color: 0x526a79, transparent: true, opacity: 0.23, depthWrite: false }),
+    doorLine: new THREE.LineBasicMaterial({ color: 0x435c70, transparent: true, opacity: 0.3, depthWrite: false }),
+    red: new THREE.MeshStandardMaterial({ color: 0xe46253, emissive: 0xf04c39, emissiveIntensity: 0.6, roughness: 0.25 }),
+    green: new THREE.MeshStandardMaterial({ color: 0x84c6ac, emissive: 0x52c7a0, emissiveIntensity: 0.6, roughness: 0.25 }),
+  };
+}
+
+function disposeGeometry(root) {
+  const geometries = new Set();
+  if (root) root.traverse((object) => { if (object.geometry && !object.isSprite) geometries.add(object.geometry); });
+  geometries.forEach((geometry) => geometry.dispose());
+}
+
+/**
+ * Procedural, asset-free widebody hero. X is longitudinal (nose = -X), Y is up,
+ * and Z is span. All animation is owned by a single, visibility-aware RAF.
+ */
+export function createFlightScene({
+  canvas, theme = 'day', model = 'b787', motion = true,
+  onReady = () => {}, onError = () => {},
+} = {}) {
+  let currentTheme = theme === 'night' ? 'night' : 'day';
+  let currentModel = model === 'a350' ? 'a350' : 'b787';
+  let motionEnabled = Boolean(motion);
+  let renderer = null;
+  let scene = null;
+  let camera = null;
+  let materials = null;
+  let aircraft = null;
+  let fans = [];
+  let clouds = [];
+  let stars = null;
+  let lights = null;
+  let environment = null;
+  let studioMap = null;
+  let resizeObserver = null;
+  let intersectionObserver = null;
+  let doc = null;
+  let win = null;
+  let parent = null;
+  let disposed = false;
+  let failed = false;
+  let contextLost = false;
+  let errorReported = false;
+  let ready = false;
+  let inViewport = true;
+  let hasSize = false;
+  let raf = 0;
+  let lastTime = 0;
+  let elapsed = 0;
+  let width = 1;
+  let height = 1;
+  let cameraRadius = 20;
+  let fitSamples = [];
+  let flyby = null;
+  let scrollDirty = true;
+  let resetScroll = true;
+  let lastScroll = 0;
+  let scrollBank = 0;
+  const textures = new Set();
+  const ownedMaterials = new Set();
+  const environmentStrength = new Map();
+  const pointer = { x: 0, y: 0, clientX: 0, clientY: 0, active: false, dirty: false };
+  const drag = { active: false, id: null, x: 0, y: 0, yaw: 0, pitch: 0, targetYaw: 0, targetPitch: 0 };
+  const pose = { bank: BASE_BANK, yaw: 0, pitch: BASE_PITCH };
+  const cameraSpherical = new THREE.Spherical().setFromVector3(VIEW_DIRECTION);
+  const basePhi = cameraSpherical.phi;
+  const baseTheta = cameraSpherical.theta;
+  const scratch = new THREE.Vector3();
+  const cameraDirection = new THREE.Vector3();
+  const cameraRight = new THREE.Vector3();
+
+  function notify(callback, value) {
+    if (typeof callback !== 'function') return;
+    try { callback(value); } catch { /* Consumer callbacks do not own the render loop. */ }
+  }
+
+  function reportError(error) {
+    if (errorReported || disposed) return;
+    errorReported = true;
+    notify(onError, error instanceof Error ? error : new Error(String(error)));
+  }
+
+  function cancelFrame() {
+    if (raf && win) win.cancelAnimationFrame(raf);
+    raf = 0;
+    lastTime = 0;
+  }
+
+  function canRender() {
+    return !disposed && !failed && !contextLost && hasSize && inViewport && doc && !doc.hidden;
+  }
+
+  function requestFrame() {
+    if (canRender() && !raf) raf = win.requestAnimationFrame(frame);
+  }
+
+  function updateCamera() {
+    cameraSpherical.radius = cameraRadius;
+    cameraSpherical.phi = clamp(basePhi + drag.pitch, 0.85, 1.42);
+    cameraSpherical.theta = baseTheta + drag.yaw;
+    camera.position.setFromSpherical(cameraSpherical).add(VIEW_TARGET);
+    camera.lookAt(VIEW_TARGET);
+    camera.updateMatrixWorld();
+  }
+
+  function measureAircraft() {
+    fitSamples = [];
+    aircraft.updateMatrixWorld(true);
+    const right = new THREE.Vector3().crossVectors(camera.up, VIEW_DIRECTION).normalize();
+    const up = new THREE.Vector3().crossVectors(VIEW_DIRECTION, right).normalize();
+    aircraft.traverse((object) => {
+      if (!object.geometry) return;
+      const position = object.geometry.getAttribute('position');
+      for (let i = 0; i < position.count; i += 3) {
+        scratch.fromBufferAttribute(position, i).applyMatrix4(object.matrixWorld).sub(VIEW_TARGET);
+        fitSamples.push(scratch.dot(right), scratch.dot(up), scratch.dot(VIEW_DIRECTION));
+      }
+    });
+  }
+
+  function fitCamera() {
+    if (!camera) return;
+    camera.aspect = width / height;
+    const tanVertical = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const tanHorizontal = tanVertical * camera.aspect;
+    // Fit actual mesh vertices, not the much larger empty corners of a wing/body box.
+    // The margin also accommodates pointer banking and the limited drag orbit.
+    cameraRadius = 14.5;
+    for (let i = 0; i < fitSamples.length; i += 3) {
+      cameraRadius = Math.max(cameraRadius,
+        fitSamples[i + 2] + Math.abs(fitSamples[i]) / (tanHorizontal * 0.86),
+        fitSamples[i + 2] + Math.abs(fitSamples[i + 1]) / (tanVertical * 0.86));
+    }
+    camera.far = Math.max(150, cameraRadius + 90);
+    camera.updateProjectionMatrix();
+    updateCamera();
+  }
+
+  function resize() {
+    if (disposed || !renderer || !parent) return;
+    const bounds = parent.getBoundingClientRect();
+    const nextWidth = Math.round(bounds.width);
+    const nextHeight = Math.round(bounds.height);
+    hasSize = nextWidth > 0 && nextHeight > 0;
+    if (!hasSize) { cancelFrame(); return; }
+    width = Math.max(1, nextWidth);
+    height = Math.max(1, nextHeight);
+    renderer.setPixelRatio(clamp(win.devicePixelRatio || 1, 1, 1.6));
+    renderer.setSize(width, height, false);
+    fitCamera();
+    pointer.dirty = pointer.active;
+    requestFrame();
+  }
+
+  function applyTheme() {
+    if (!renderer || !materials || !lights) return;
+    const night = currentTheme === 'night';
+    renderer.toneMappingExposure = night ? 0.87 : 1.15;
+    lights.sky.color.set(night ? 0x91b3e0 : 0xdcefff);
+    lights.sky.groundColor.set(night ? 0x192a49 : 0x9baab6);
+    lights.sky.intensity = night ? 0.85 : 2.0;
+    lights.key.color.set(night ? 0xb1d0ff : 0xfff5e8);
+    lights.key.intensity = night ? 2.35 : 3.3;
+    lights.fill.color.set(night ? 0x6c99d5 : 0xcce7ff);
+    lights.fill.intensity = night ? 0.55 : 1.45;
+    lights.rim.color.set(night ? 0x8aaff2 : 0xf3f9ff);
+    lights.rim.intensity = night ? 1.6 : 2.1;
+    for (const [material, strength] of environmentStrength) material.envMapIntensity = strength * (night ? 0.35 : 1);
+    for (const cloud of clouds) {
+      cloud.sprite.material.color.set(night ? 0x7293c0 : 0xffffff);
+      cloud.sprite.material.opacity = cloud.opacity * (night ? 0.6 : 1);
+    }
+    if (stars) stars.visible = night;
+    materials.contrail.color.set(night ? 0x7c9fc7 : 0xd9e7f2);
+    materials.contrail.opacity = night ? 0.19 : 0.29;
+    materials.red.emissiveIntensity = materials.green.emissiveIntensity = night ? 2.0 : 0.6;
+  }
+
+  function rebuildEnvironment() {
+    if (environment) environment.dispose();
+    environment = null;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    try { environment = pmrem.fromEquirectangular(studioMap); } finally { pmrem.dispose(); }
+    scene.environment = environment.texture;
+  }
+
+  function installModel() {
+    const next = makeAircraft(currentModel, materials);
+    const previous = aircraft;
+    aircraft = next.group;
+    fans = next.fans;
+    scene.add(aircraft);
+    // Contrails are excluded from fitting; they deliberately extend out of frame.
+    measureAircraft();
+    const trailGeometry = makeContrailGeometry();
+    for (const side of [-1, 1]) {
+      const trail = new THREE.Mesh(trailGeometry, materials.contrail);
+      trail.position.z = side * 2.08;
+      aircraft.add(trail);
+    }
+    if (previous) {
+      scene.remove(previous);
+      disposeGeometry(previous);
+      previous.clear();
+    }
+    flyby = null;
+    pose.bank = BASE_BANK;
+    pose.pitch = BASE_PITCH;
+    pose.yaw = 0;
+    fitCamera();
+  }
+
+  function updateMotion(dt) {
+    if (scrollDirty) {
+      const value = win.scrollY || win.pageYOffset || 0;
+      if (!resetScroll) scrollBank = clamp(scrollBank + clamp(value - lastScroll, -150, 150) * 0.00024, -0.055, 0.055);
+      lastScroll = value;
+      scrollDirty = false;
+      resetScroll = false;
+    }
+    scrollBank *= Math.exp(-4 * dt);
+    if (pointer.dirty) {
+      if (pointer.active) {
+        const bounds = canvas.getBoundingClientRect();
+        pointer.x = clamp((pointer.clientX - bounds.left) / Math.max(bounds.width, 1) * 2 - 1, -1, 1);
+        pointer.y = clamp((pointer.clientY - bounds.top) / Math.max(bounds.height, 1) * 2 - 1, -1, 1);
+      } else {
+        pointer.x = 0;
+        pointer.y = 0;
+      }
+      pointer.dirty = false;
+    }
+    const follow = 1 - Math.exp(-4.2 * dt);
+    drag.yaw = lerp(drag.yaw, drag.targetYaw, follow);
+    drag.pitch = lerp(drag.pitch, drag.targetPitch, follow);
+    updateCamera();
+    pose.bank = lerp(pose.bank, BASE_BANK + pointer.x * 0.052 + scrollBank + Math.sin(elapsed * 0.39) * 0.012, follow);
+    pose.yaw = lerp(pose.yaw, pointer.x * 0.028, follow);
+    pose.pitch = lerp(pose.pitch, BASE_PITCH + pointer.y * 0.017 + Math.sin(elapsed * 0.31) * 0.006, follow);
+    aircraft.position.set(0, 0.08 + Math.sin(elapsed * 0.64) * 0.045, 0);
+    aircraft.rotation.set(pose.bank, pose.yaw, pose.pitch);
+    aircraft.scale.setScalar(1);
+    for (const fan of fans) fan.rotation.x = elapsed * 1.6;
+    for (const cloud of clouds) {
+      cloud.sprite.position.x = cloud.x + Math.sin(elapsed * 0.045 + cloud.phase) * 0.18;
+      cloud.sprite.position.y = cloud.y + Math.sin(elapsed * 0.09 + cloud.phase) * 0.035;
+    }
+    if (stars) stars.material.opacity = 0.67 + Math.sin(elapsed * 0.33) * 0.035;
+    if (!flyby) return;
+    flyby.time += dt;
+    const t = flyby.time;
+    if (t < 0.75) {
+      const bank = smoothstep(t / 0.75);
+      aircraft.rotation.x -= 0.34 * bank;
+      aircraft.rotation.y += 0.16 * bank;
+      aircraft.rotation.z -= 0.025 * bank;
+    } else if (t < 2.45) {
+      const phase = (t - 0.75) / 1.7;
+      const acceleration = phase ** 3;
+      aircraft.rotation.x -= 0.34 + 0.12 * phase;
+      aircraft.rotation.y += 0.16 + 0.23 * phase;
+      aircraft.rotation.z -= 0.025 + 0.035 * phase;
+      aircraft.position.addScaledVector(flyby.direction, acceleration * flyby.distance * 0.52);
+      aircraft.position.addScaledVector(flyby.right, -acceleration * flyby.exit);
+    } else if (t < 3.6) {
+      // Both ends of this reposition are beyond the frustum: return from the far
+      // right after the close pass exits left, rather than visibly flying backward.
+      const returnPhase = (t - 2.45) / 1.15;
+      const remaining = (1 - returnPhase) ** 3;
+      aircraft.position.addScaledVector(flyby.right, remaining * flyby.exit);
+      aircraft.position.addScaledVector(flyby.direction, -remaining * 5);
+      aircraft.rotation.x -= 0.24 * remaining;
+      aircraft.rotation.y += 0.12 * remaining;
+      aircraft.scale.setScalar(1 - 0.12 * remaining);
+    } else {
+      flyby = null;
+    }
+  }
+
+  function stillPose() {
+    aircraft.position.set(0, 0.08, 0);
+    aircraft.rotation.set(BASE_BANK, 0, BASE_PITCH);
+    aircraft.scale.setScalar(1);
+    drag.yaw = drag.pitch = 0;
+    updateCamera();
+    for (const cloud of clouds) cloud.sprite.position.set(cloud.x, cloud.y, cloud.z);
+  }
+
+  function frame(time) {
+    raf = 0;
+    if (!canRender()) { lastTime = 0; return; }
+    const dt = lastTime ? Math.min((time - lastTime) / 1000, 0.05) : 0;
+    lastTime = time;
+    try {
+      if (motionEnabled) {
+        elapsed += dt;
+        updateMotion(dt);
+      } else {
+        stillPose();
+      }
+      renderer.render(scene, camera);
+      if (!ready) {
+        ready = true;
+        notify(onReady, api);
+      }
+    } catch (error) {
+      failed = true;
+      reportError(error);
+      destroy();
+      return;
+    }
+    if (motionEnabled) requestFrame();
+    else lastTime = 0;
+  }
+
+  function pointerMove(event) {
+    if (!motionEnabled || disposed || event.pointerType === 'touch') return;
+    pointer.clientX = event.clientX;
+    pointer.clientY = event.clientY;
+    pointer.active = true;
+    pointer.dirty = true;
+    if (drag.active && event.pointerId === drag.id) {
+      drag.targetYaw = clamp(drag.targetYaw - (event.clientX - drag.x) * 0.0023, -0.18, 0.18);
+      drag.targetPitch = clamp(drag.targetPitch - (event.clientY - drag.y) * 0.0017, -0.075, 0.075);
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+    }
+    requestFrame();
+  }
+
+  function pointerLeave() {
+    pointer.active = false;
+    pointer.dirty = true;
+  }
+
+  function pointerDown(event) {
+    // Touch is intentionally left to the page, including all vertical scrolling.
+    if (!motionEnabled || flyby || event.pointerType === 'touch' || event.button !== 0) return;
+    drag.active = true;
+    drag.id = event.pointerId;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    try { canvas.setPointerCapture(event.pointerId); } catch { /* Capture may be unavailable. */ }
+  }
+
+  function pointerUp(event) {
+    if (drag.id !== null && event && event.pointerId !== drag.id) return;
+    const id = drag.id;
+    drag.active = false;
+    drag.id = null;
+    drag.targetYaw = drag.targetPitch = 0;
+    if (id !== null) {
+      try { if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id); } catch { /* Already released. */ }
+    }
+  }
+
+  function onScroll() {
+    if (motionEnabled) scrollDirty = true;
+  }
+
+  function onVisibility() {
+    if (doc.hidden) cancelFrame();
+    else { resetScroll = true; scrollDirty = true; requestFrame(); }
+  }
+
+  function onContextLost(event) {
+    event.preventDefault();
+    contextLost = true;
+    cancelFrame();
+    reportError(new Error('The flight scene WebGL context was lost.'));
+  }
+
+  function onContextRestored() {
+    if (disposed || failed) return;
+    contextLost = false;
+    ready = false;
+    errorReported = false;
+    resetScroll = true;
+    scrollDirty = true;
+    try {
+      textures.forEach((texture) => { texture.needsUpdate = true; });
+      rebuildEnvironment();
+      applyTheme();
+      resize();
+    } catch (error) { failed = true; reportError(error); destroy(); }
+  }
+
+  function destroy() {
+    if (disposed) return;
+    disposed = true;
+    cancelFrame();
+    if (resizeObserver) resizeObserver.disconnect();
+    if (intersectionObserver) intersectionObserver.disconnect();
+    if (doc) doc.removeEventListener('visibilitychange', onVisibility);
+    if (win) {
+      win.removeEventListener('scroll', onScroll);
+      win.removeEventListener('resize', resize);
+    }
+    if (canvas && typeof canvas.removeEventListener === 'function') {
+      canvas.removeEventListener('pointermove', pointerMove);
+      canvas.removeEventListener('pointerleave', pointerLeave);
+      canvas.removeEventListener('pointerdown', pointerDown);
+      canvas.removeEventListener('pointerup', pointerUp);
+      canvas.removeEventListener('pointercancel', pointerUp);
+      canvas.removeEventListener('lostpointercapture', pointerUp);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      pointerUp();
+    }
+    if (scene) {
+      disposeGeometry(scene);
+      scene.environment = null;
+      scene.clear();
+    }
+    ownedMaterials.forEach((material) => material.dispose());
+    textures.forEach((texture) => texture.dispose());
+    if (environment) environment.dispose();
+    if (renderer) {
+      renderer.renderLists.dispose();
+      renderer.dispose();
+    }
+    ownedMaterials.clear();
+    textures.clear();
+    environmentStrength.clear();
+    clouds = [];
+    fans = [];
+    fitSamples = [];
+    flyby = null;
+    aircraft = scene = renderer = camera = materials = environment = studioMap = stars = lights = null;
+    resizeObserver = intersectionObserver = null;
+  }
+
+  const api = {
+    setTheme(value) {
+      if (disposed) return;
+      currentTheme = value === 'night' ? 'night' : 'day';
+      applyTheme();
+      requestFrame();
+    },
+    setModel(value) {
+      if (disposed || !scene) return;
+      const next = value === 'a350' ? 'a350' : 'b787';
+      if (next === currentModel) return;
+      currentModel = next;
+      try { installModel(); requestFrame(); } catch (error) { failed = true; reportError(error); destroy(); }
+    },
+    setMotion(value) {
+      if (disposed) return;
+      motionEnabled = Boolean(value);
+      flyby = null;
+      pointer.active = false;
+      pointer.x = pointer.y = 0;
+      pointer.dirty = false;
+      scrollBank = 0;
+      resetScroll = true;
+      scrollDirty = true;
+      pointerUp();
+      cancelFrame();
+      requestFrame();
+    },
+    playFlyby() {
+      if (!motionEnabled || flyby || !canRender()) return false;
+      pointerUp();
+      cameraDirection.copy(camera.position).sub(VIEW_TARGET).normalize();
+      cameraRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+      flyby = {
+        time: 0, direction: cameraDirection.clone(), right: cameraRight.clone(), distance: cameraRadius,
+        exit: Math.max(19, (cameraRadius + 5) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect + 8),
+      };
+      requestFrame();
+      return true;
+    },
+    destroy,
+  };
+
+  try {
+    if (!canvas || typeof canvas.getContext !== 'function' || !canvas.parentElement) {
+      throw new Error('createFlightScene requires a canvas inside a sized parent element.');
+    }
+    doc = canvas.ownerDocument;
+    win = doc.defaultView;
+    parent = canvas.parentElement;
+    if (!win) throw new Error('The flight scene requires a browser window.');
+    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+    renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(35, 1, 0.1, 150);
+    materials = createMaterials();
+    Object.values(materials).forEach((material) => {
+      ownedMaterials.add(material);
+      if ('envMapIntensity' in material) environmentStrength.set(material, material.envMapIntensity);
+    });
+    const trailMap = contrailTexture(doc);
+    textures.add(trailMap);
+    materials.contrail = new THREE.MeshBasicMaterial({
+      map: trailMap, color: 0xd9e7f2, transparent: true, opacity: 0.29,
+      depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+    });
+    ownedMaterials.add(materials.contrail);
+    lights = {
+      sky: new THREE.HemisphereLight(0xdcefff, 0x9baab6, 2),
+      key: new THREE.DirectionalLight(0xfff5e8, 3.3),
+      fill: new THREE.DirectionalLight(0xcce7ff, 1.45),
+      rim: new THREE.DirectionalLight(0xf3f9ff, 2.1),
+    };
+    lights.key.position.set(-6, 9, 7);
+    lights.fill.position.set(-4, 3, -7);
+    lights.rim.position.set(5, 6, -3);
+    scene.add(...Object.values(lights));
+
+    // A small, locally painted studio reflection, prefiltered once, gives smooth
+    // curved surfaces readable highlights without shadows or postprocessing.
+    studioMap = canvasTexture(doc, 512, 256, (ctx, w, h) => {
+      const gradient = ctx.createLinearGradient(0, 0, 0, h);
+      gradient.addColorStop(0, '#eff8ff');
+      gradient.addColorStop(0.38, '#d5e5f0');
+      gradient.addColorStop(0.5, '#b1c4d4');
+      gradient.addColorStop(0.65, '#657d91');
+      gradient.addColorStop(1, '#263c50');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, w, h);
+      const softbox = ctx.createLinearGradient(35, 0, 190, 0);
+      softbox.addColorStop(0, 'rgba(255,255,255,0)');
+      softbox.addColorStop(0.3, 'rgba(255,255,255,0.95)');
+      softbox.addColorStop(0.65, 'rgba(255,255,255,0.95)');
+      softbox.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = softbox;
+      ctx.fillRect(35, 15, 155, 115);
+      ctx.fillStyle = 'rgba(238,249,255,0.7)';
+      ctx.fillRect(330, 30, 74, 67);
+    });
+    textures.add(studioMap);
+    studioMap.mapping = THREE.EquirectangularReflectionMapping;
+    rebuildEnvironment();
+
+    const cloudMap = cloudTexture(doc);
+    textures.add(cloudMap);
+    const layers = [
+      [-5.1, -2.60, -4.6, 5.4, 2.5, 0.42], [1.8, -2.90, -5.8, 7.0, 3.1, 0.50],
+      [6.1, -2.85, -1.5, 5.2, 2.4, 0.33], [-1.9, -3.45, 2.5, 5.0, 2.2, 0.25],
+      [5.0, -2.05, -7.5, 4.2, 1.9, 0.30], [-7.0, -3.00, -0.8, 3.8, 1.8, 0.29],
+      [4.5, -3.80, 4.0, 4.0, 1.8, 0.17], [9.0, -2.30, -8.0, 5.5, 2.5, 0.25],
+    ];
+    for (let i = 0; i < layers.length; i += 1) {
+      const [x, y, z, scaleX, scaleY, opacity] = layers[i];
+      const material = new THREE.SpriteMaterial({
+        map: cloudMap, color: 0xffffff, transparent: true, opacity, depthWrite: false,
+        depthTest: true, rotation: (i % 3 - 1) * 0.045, toneMapped: false,
+      });
+      ownedMaterials.add(material);
+      const sprite = new THREE.Sprite(material);
+      sprite.position.set(x, y, z);
+      sprite.scale.set(scaleX, scaleY, 1);
+      scene.add(sprite);
+      clouds.push({ sprite, x, y, z, opacity, phase: i * 1.91 });
+    }
+    const starMap = canvasTexture(doc, 32, 32, (ctx) => {
+      const gradient = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+      gradient.addColorStop(0, '#ffffff');
+      gradient.addColorStop(0.2, 'rgba(255,255,255,0.85)');
+      gradient.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, 32, 32);
+    });
+    textures.add(starMap);
+    const starPositions = [];
+    const random = seededRandom(350787);
+    for (let i = 0; i < 76; i += 1) starPositions.push((random() - 0.5) * 36, 2 + random() * 12, -9 - random() * 12);
+    const starGeometry = new THREE.BufferGeometry();
+    starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
+    const starMaterial = new THREE.PointsMaterial({
+      map: starMap, color: 0xc8ddff, size: 0.085, sizeAttenuation: true, transparent: true,
+      opacity: 0.7, depthWrite: false, toneMapped: false,
+    });
+    ownedMaterials.add(starMaterial);
+    stars = new THREE.Points(starGeometry, starMaterial);
+    scene.add(stars);
+    installModel();
+    applyTheme();
+
+    canvas.addEventListener('pointermove', pointerMove, { passive: true });
+    canvas.addEventListener('pointerleave', pointerLeave, { passive: true });
+    canvas.addEventListener('pointerdown', pointerDown, { passive: true });
+    canvas.addEventListener('pointerup', pointerUp, { passive: true });
+    canvas.addEventListener('pointercancel', pointerUp, { passive: true });
+    canvas.addEventListener('lostpointercapture', pointerUp, { passive: true });
+    canvas.addEventListener('webglcontextlost', onContextLost, false);
+    canvas.addEventListener('webglcontextrestored', onContextRestored, false);
+    win.addEventListener('scroll', onScroll, { passive: true });
+    win.addEventListener('resize', resize, { passive: true });
+    doc.addEventListener('visibilitychange', onVisibility);
+    if (typeof win.ResizeObserver === 'function') {
+      resizeObserver = new win.ResizeObserver(resize);
+      resizeObserver.observe(parent);
+    }
+    if (typeof win.IntersectionObserver === 'function') {
+      intersectionObserver = new win.IntersectionObserver((entries) => {
+        if (disposed) return;
+        const entry = entries[entries.length - 1];
+        inViewport = entry.isIntersecting && entry.intersectionRatio > 0;
+        if (inViewport) { resetScroll = true; scrollDirty = true; requestFrame(); }
+        else cancelFrame();
+      }, { threshold: 0 });
+      intersectionObserver.observe(parent);
+    }
+    resize();
+  } catch (error) {
+    failed = true;
+    reportError(error);
+    destroy();
+  }
+  return api;
+}

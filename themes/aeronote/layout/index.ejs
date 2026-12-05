@@ -1,0 +1,48 @@
+<%
+const aviationPosts = site.posts.sort('date', -1).toArray().filter(p => p.aviation === true && p.archived !== true);
+const notes = aviationPosts.filter(p => p.art === 'clouds');
+%>
+<main id="main" class="home-main">
+  <section class="flight-hero" aria-labelledby="hero-title">
+    <div class="hero-atmosphere" aria-hidden="true"></div>
+    <div class="hero-orbits" aria-hidden="true"><span></span><span></span><i>✦</i></div>
+    <div class="hero-copy wrap">
+      <p class="hero-intro"><span class="status-dot" aria-hidden="true"></span> 一本写给天空的航空手记</p>
+      <h1 id="hero-title">把目光，<br />交给天空。</h1>
+      <p class="hero-description">关于飞机、飞行，和那些抬头的瞬间。<br />在这里，和好奇心一起巡航。</p>
+      <div class="hero-actions"><a class="primary-button" href="#journal">开始阅读 <svg class="icon"><use href="#i-diagonal" /></svg></a><a class="hero-secondary" href="#hangar"><svg class="icon"><use href="#i-compass" /></svg>探索机型</a></div>
+      <p class="hero-signature"><span aria-hidden="true"></span>A little closer to the sky.</p>
+    </div>
+    <div class="flight-visual" aria-label="可交互的客机示意场景">
+      <img class="flight-fallback" src="<%- url_for('/images/aircraft-fallback.svg') %>" alt="云层上方的一架白色双发客机示意图" width="1000" height="700" fetchpriority="high" />
+      <canvas id="flight-canvas" aria-label="三维客机模型，可用下方按钮切换机型或播放飞掠">你的浏览器将显示静态飞机插画。</canvas>
+    </div>
+    <div class="aircraft-annotation" aria-hidden="true"><i></i><span data-plane-label>Boeing 787-9<small>为远方而生</small></span></div>
+    <div class="hero-bottom wrap">
+      <a class="scroll-cue" href="#journal"><span class="scroll-cue__icon"><svg class="icon"><use href="#i-down" /></svg></span><span>向下探索<small>故事，从这里起飞</small></span></a>
+      <div class="flight-controls"><span class="flight-controls__label">今日执飞 <small>示意模型</small></span><div class="model-selector" role="group" aria-label="选择首屏机型"><button type="button" data-model="b787" aria-pressed="true">B787</button><button type="button" data-model="a350" aria-pressed="false">A350</button></div><span class="controls-divider" aria-hidden="true"></span><button class="flyby-button" type="button" data-flyby disabled><svg class="icon"><use href="#i-plane" /></svg><span>飞掠一下</span></button></div>
+    </div>
+    <span class="hero-side-note" aria-hidden="true">The sky is never the limit.</span>
+  </section>
+  <div class="journey-container">
+    <svg class="journey-route" viewBox="0 0 1440 2200" preserveAspectRatio="none" aria-hidden="true"><path class="journey-route__base" d="M1370 0C1200 280 1450 470 1340 730S1020 1080 1310 1320S1420 1890 1210 2200"/><path class="journey-route__active" id="journey-line" d="M1370 0C1200 280 1450 470 1340 730S1020 1080 1310 1320S1420 1890 1210 2200"/><g id="journey-plane"><path d="m0-13 2 10 10 7v3L2 3v7l3 3-5-2-5 2 3-3V3L-12 7V4l10-7Z"/></g></svg>
+    <section class="journal-section wrap" id="journal" aria-labelledby="journal-title">
+      <div class="section-heading"><div><p class="section-kicker"><span aria-hidden="true">✳</span> 飞行札记</p><h2 id="journal-title">每一次飞行，都有故事。</h2></div><a class="subtle-link" href="<%- url_for('/archives/') %>">全部文章 <svg class="icon"><use href="#i-diagonal" /></svg></a></div>
+      <div class="journal-toolbar"><div class="article-filters" role="group" aria-label="筛选航空文章"><button type="button" data-filter="all" aria-pressed="true">全部航文 <span><%= aviationPosts.length %></span></button><button type="button" data-filter="飞行原理" aria-pressed="false">飞行原理</button><button type="button" data-filter="机型观察" aria-pressed="false">机型观察</button><button type="button" data-filter="云端手记" aria-pressed="false">云端手记</button></div><span class="journal-update">在好奇心里，持续更新</span></div>
+      <div class="article-grid" id="aviation-articles">
+        <% aviationPosts.forEach((post, i) => { %><%- partial('_partial/article-card', { post, large: i === 0 }) %><% }); %>
+      </div>
+      <p class="filter-status sr-only" role="status" aria-live="polite"></p>
+    </section>
+    <section class="hangar-section" id="hangar" aria-labelledby="hangar-title">
+      <div class="hangar-inner wrap">
+        <div class="hangar-copy"><p class="section-kicker"><svg class="icon"><use href="#i-plane" /></svg> 机型档案</p><h2 id="hangar-title">每一道轮廓，<br />都有它的性格。</h2><p class="hangar-intro">从翼尖到尾翼，慢慢认识这些<br />把我们带向远方的大家伙。</p><div class="hangar-tabs" role="group" aria-label="选择档案机型"><button type="button" data-model="b787" aria-pressed="true">波音 787-9 <span>Dreamliner</span></button><button type="button" data-model="a350" aria-pressed="false">空客 A350-900 <span>XWB</span></button></div><a class="hangar-link" href="<%- aviationPosts.find(p => p.art === 'aircraft') ? url_for(aviationPosts.find(p => p.art === 'aircraft').path) : url_for('/archives/') %>">读懂飞机的辨识细节 <svg class="icon"><use href="#i-diagonal" /></svg></a></div>
+        <div class="aircraft-dossier" data-aircraft="b787"><div class="dossier-heading"><span data-dossier-maker>Boeing</span><span>双发宽体 · 机型速写</span></div><div class="aircraft-drawing"><span class="dimension dimension-span" data-span>翼展 60.1 m</span><span class="dimension dimension-length" data-length>机长 62.8 m</span><svg class="aircraft-plan" viewBox="0 0 600 450" role="img" aria-label="双发宽体客机俯视轮廓示意图"><defs><linearGradient id="plan-shade" x1="0" x2="1"><stop stop-color="#bbd2df"/><stop offset=".5" stop-color="#edf4f8"/><stop offset="1" stop-color="#a2bdcd"/></linearGradient></defs><g class="plan-shape"><path class="plan-wing" d="m292 192-213 89-40 36 17 4 232-63m24-66 213 89 40 36-17 4-232-63"/><path d="m289 322-80 57v15l85-26m17-46 80 57v15l-85-26"/><path class="plan-engine" d="M169 252h22v41q-11 15-22 0Zm240 0h22v41q-11 15-22 0Z"/><path class="plan-body" d="M300 37c-12 0-16 37-16 65v223l10 62 6 22 6-22 10-62V102c0-28-4-65-16-65Z"/><path class="plan-cockpit" d="m289 82 7-4h8l7 4v8l-9-3h-4l-9 3Z"/><path class="plan-tail" d="m300 321 4 65-4 23-4-23Z"/><path class="plan-line" d="M300 98v212M100 299l182-66m36 0 182 66"/></g><path class="plan-measure" d="M39 338v14h526v-14M350 37h12v372h-12"/><circle class="plan-point" cx="300" cy="218" r="4"/></svg></div><div class="dossier-bottom"><div><span>认识一下</span><strong data-dossier-name>787-9</strong></div><p data-dossier-note>柔韧的机翼，锯齿形发动机后缘。<br />把长途飞行，变得轻盈一些。</p><button class="dossier-preview" type="button" data-preview-plane aria-label="返回首屏查看当前机型"><svg class="icon"><use href="#i-up" /></svg></button></div></div>
+      </div>
+    </section>
+    <section class="notes-section wrap" aria-labelledby="notes-title">
+      <div class="window-note"><div class="window-note__image"><img src="<%- url_for('/images/cloud-window.jpg') %>" alt="从飞机舷窗望向阳光下的云层和机翼" loading="lazy" width="960" height="640" /><span>Window seat, always.</span></div><div class="window-note__copy"><p class="section-kicker">云端手记</p><h2 id="notes-title">总有一片云，<br />让你舍不得眨眼。</h2><p>不用急着抵达。窗外的山川与云海，<br />也是这趟旅程的一部分。</p><a class="subtle-link" href="<%- notes[0] ? url_for(notes[0].path) : url_for('/archives/') %>">读一段云端时光 <svg class="icon"><use href="#i-diagonal" /></svg></a></div></div>
+    </section>
+    <section class="dispatch-section wrap" aria-label="关于与订阅"><div class="dispatch-symbol" aria-hidden="true"><svg class="icon"><use href="#i-plane" /></svg><i></i></div><div><p class="section-kicker">很高兴，在这片天空遇见你。</p><h2>飞行是技术，也是浪漫。</h2><p>我是 sunny。在这里记录航空知识，也收藏那些关于天空的细小发现。</p></div><div class="dispatch-actions"><a class="primary-button" href="<%- url_for('/about/') %>">关于航志 <svg class="icon"><use href="#i-diagonal" /></svg></a><a class="subtle-link" href="<%- url_for('/rss/') %>">订阅飞行来信 <svg class="icon"><use href="#i-rss" /></svg></a></div></section>
+  </div>
+</main>
