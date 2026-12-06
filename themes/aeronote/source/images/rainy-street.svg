@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 530" role="img" aria-labelledby="title desc">
+  <title id="title">雨停之后的街道</title>
+  <desc id="desc">雨后的城市街角，路灯映在微湿的地面上。</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#a9bec8"/><stop offset="1" stop-color="#e2e8e3"/></linearGradient>
+    <linearGradient id="road" x2="0" y2="1"><stop stop-color="#526a73"/><stop offset="1" stop-color="#273d48"/></linearGradient>
+    <linearGradient id="reflection" x2="0" y2="1"><stop stop-color="#edbd73" stop-opacity=".8"/><stop offset="1" stop-color="#edbd73" stop-opacity="0"/></linearGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="19"/></filter>
+  </defs>
+  <rect width="800" height="530" fill="url(#sky)"/>
+  <path d="M0 100h800v250H0z" fill="#b8c7c5" opacity=".38"/>
+  <path d="M0 207h183v154H0zm206-55h181v209H206zm432 42h162v170H638z" fill="#7c9296"/>
+  <path d="M0 251h183m23-52h181m251 25h162" stroke="#d9e1dc" stroke-width="10" opacity=".4"/>
+  <path d="M0 352h800v178H0z" fill="url(#road)"/>
+  <path d="m0 408 286 4-92 31L0 433zm800 19-248-10 89 30 159 2" fill="#9baeb0" opacity=".38"/>
+  <path d="M468 314h37v137h-37z" fill="url(#reflection)" opacity=".8"/>
+  <ellipse cx="486" cy="351" rx="47" ry="18" fill="#e6b66e" opacity=".44" filter="url(#glow)"/>
+  <path d="M484 112v203" stroke="#344c54" stroke-width="8"/>
+  <path d="M447 116h77l-11-20h-55z" fill="#344c54"/>
+  <path d="M454 113h62l-8-12h-46z" fill="#f4d08d"/>
+  <path d="M471 326h30l18 153h-71z" fill="url(#reflection)" opacity=".56"/>
+  <path d="M92 318v39m0-37h30m-30 0-16 16m16-16 17 17" fill="none" stroke="#526b68" stroke-width="8" stroke-linecap="round"/>
+  <path d="M87 307q5-30 24-39 5 27-24 39m-8 15q-22-19-21-40 22 9 21 40m21-7q10-23 31-28-3 25-31 28" fill="#778f78"/>
+  <path d="M638 372h10m-489 90h72m249 37h156" stroke="#dce3de" stroke-width="4" stroke-linecap="round" opacity=".45"/>
+  <path d="M540 415h110m-167 34h42m-391-13h105" stroke="#9ab0b6" stroke-width="3" opacity=".42"/>
+  <circle cx="487" cy="119" r="14" fill="#f4d08d" opacity=".36" filter="url(#glow)"/>
+</svg>

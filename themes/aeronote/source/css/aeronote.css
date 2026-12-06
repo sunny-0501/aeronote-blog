@@ -33,3 +33,24 @@
 .departure-hud{position:absolute;z-index:5;left:max(24px,calc((100vw - 1240px)/2));right:max(24px,calc((100vw - 1240px)/2));bottom:34px;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:17px 21px;border:1px solid #ffffff70;border-radius:9px;background:rgba(243,248,251,.74);backdrop-filter:blur(16px);box-shadow:0 12px 40px #17344b16;color:#17344b;pointer-events:auto}.departure-hud[hidden],.takeoff-replay[hidden]{display:none!important}.departure-hud>div{display:grid;gap:5px}.departure-hud__eyebrow{font:10px 'Outfit',sans-serif;letter-spacing:1.8px;color:#6f899a}.departure-hud strong{font-size:17px;font-weight:500}.departure-hud small{font-size:11px;color:#718593}.departure-skip{display:flex;align-items:center;gap:12px;padding:10px 13px;border:1px solid #71889954;border-radius:5px;background:#ffffffa8;font:12px var(--font);white-space:nowrap}.departure-skip:hover{background:#fff}.departure-skip kbd{padding:2px 5px;border:1px solid #71889945;border-radius:3px;font:10px 'Outfit',sans-serif;color:#657c8a}
 @media(max-width:700px){.journal-intro{font-size:11px;margin:-8px 0 21px}.takeoff-replay{font-size:10px;padding-inline:5px}.departure-hud{left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom) + 16px);padding:13px 14px;gap:12px;align-items:center}.departure-hud__eyebrow{font-size:8px;letter-spacing:1.3px}.departure-hud strong{font-size:14px}.departure-hud small{font-size:9px;max-width:25ch;line-height:1.6}.departure-skip{font-size:10px;padding:9px;gap:6px}.departure-skip kbd{display:none}}
 @media(prefers-reduced-motion:reduce){.flight-visual.is-returning{transition:none}}
+.departure-hud{min-height:78px}
+.departure-timeline{flex:1;min-width:min(280px,30vw);display:grid;gap:8px}
+.departure-progress{height:3px;position:relative;overflow:hidden;border-radius:99px;background:#7188992b}
+.departure-progress>span{position:absolute;inset:0;background:linear-gradient(90deg,#78a3bb,var(--action));transform:scaleX(0);transform-origin:left;transition:transform .2s linear}
+.departure-stages{display:flex;justify-content:space-between;gap:12px;font-size:9px;letter-spacing:.04em;color:#718593}
+.departure-stages span{position:relative}
+.departure-stages span:before{content:'';position:absolute;width:4px;height:4px;left:0;top:-10px;border-radius:50%;background:#7894a4}
+@media(max-width:700px){.departure-hud{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}.departure-timeline{grid-column:1/-1;grid-row:2;min-width:0;width:100%;gap:9px}.departure-stages{font-size:8px}.departure-stages span:before{top:-11px}}
+@media(prefers-reduced-motion:reduce){.departure-progress>span{transition:none}}
+.departure-active .hero-atmosphere,.departure-active .hero-orbits{display:none}
+/* A brief bank of cloud passes the lens as the full-screen flight window returns to the blog. */
+.flight-visual.is-taking-off:before,.flight-visual.is-returning:before{content:'';position:fixed;inset:-10vh -12vw;z-index:46;pointer-events:none;opacity:.94;filter:blur(18px);background:radial-gradient(ellipse at 18% 53%,rgba(255,255,255,.96) 0 8%,rgba(255,255,255,.70) 19%,transparent 36%),radial-gradient(ellipse at 50% 42%,rgba(246,251,255,.92) 0 6%,rgba(215,235,246,.74) 20%,transparent 42%),radial-gradient(ellipse at 79% 63%,rgba(255,255,255,.92) 0 8%,rgba(255,255,255,.66) 20%,transparent 38%);}
+.flight-visual.is-taking-off:before{animation:cloud-approach 8.25s cubic-bezier(.18,.67,.35,1) both paused;animation-delay:calc(var(--departure-time,0) * -1s)}
+.flight-visual.is-returning:before{animation:cloud-release 1.05s cubic-bezier(.22,1,.36,1) both}
+@keyframes cloud-approach{0%,68%{opacity:0;transform:translate3d(12vw,0,0) scale(.9)}76%{opacity:.08;transform:translate3d(7vw,0,0) scale(1)}84%{opacity:.55;transform:translate3d(3vw,0,0) scale(1.06)}92%{opacity:.95;transform:translate3d(0,0,0) scale(1.18)}100%{opacity:.94;transform:translate3d(-3vw,0,0) scale(1.22)}}
+@keyframes cloud-release{0%{opacity:.94;transform:translate3d(-3vw,0,0) scale(1.22)}100%{opacity:0;transform:translate3d(-18vw,0,0) scale(1.55)}}
+:root[data-theme=night] .flight-visual.is-taking-off:before,:root[data-theme=night] .flight-visual.is-returning:before{background:radial-gradient(ellipse at 18% 53%,rgba(147,180,205,.82) 0 8%,rgba(72,111,141,.68) 19%,transparent 36%),radial-gradient(ellipse at 50% 42%,rgba(133,168,195,.8) 0 6%,rgba(58,93,120,.72) 20%,transparent 42%),radial-gradient(ellipse at 79% 63%,rgba(135,170,196,.78) 0 8%,rgba(59,95,123,.64) 20%,transparent 38%)}
+@media(max-width:700px){.flight-visual.is-taking-off:before,.flight-visual.is-returning:before{filter:blur(12px)}}
+@media(prefers-reduced-motion:reduce){.flight-visual.is-taking-off:before,.flight-visual.is-returning:before{display:none;animation:none}}
+.flight-visual.is-taking-off,.flight-visual.is-returning{-webkit-mask-image:none;mask-image:none}
+.flight-visual.is-ready.is-taking-off .flight-fallback{opacity:0}

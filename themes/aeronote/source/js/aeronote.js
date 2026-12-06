@@ -11,12 +11,14 @@ let flybyTimer;
 let toastTimer;
 let dossierTimer;
 let takeoffPlaying = false;
-let takeoffTimer;
 let returnTimer;
 let departureReturnRect = null;
+let takeoffDuration = 8250;
 const departureVisual = $('.flight-visual');
 const departureHud = $('[data-departure-hud]');
 const departureStatus = $('[data-departure-status]');
+const departureProgress = $('[data-departure-progress]');
+const departureFill = $('[data-departure-fill]');
 const takeoffSkip = $('[data-takeoff-skip]');
 const takeoffReplay = $('[data-takeoff-replay]');
 const hasMotion = () => root.dataset.motion === 'on';
@@ -40,11 +42,11 @@ function updatePreferences() {
   $('meta[name="theme-color"]').content = night ? '#102331' : '#f3f7f9';
   const flyby = $('[data-flyby]');
   if (flyby) {
-    flyby.disabled = !sceneReady || !hasMotion() || flying;
+    flyby.disabled = !sceneReady || !hasMotion() || flying || takeoffPlaying || Boolean(returnTimer);
     flyby.title = !hasMotion() ? '开启动效后可播放飞掠' : '让飞机从眼前飞过';
   }
   if (takeoffReplay) {
-    takeoffReplay.disabled = !sceneReady || !hasMotion() || takeoffPlaying;
+    takeoffReplay.disabled = !sceneReady || !hasMotion() || takeoffPlaying || Boolean(returnTimer);
     takeoffReplay.title = hasMotion() ? '重播从跑道到云端的首屏动画' : '开启页面动效后可重播';
   }
 }
@@ -56,12 +58,11 @@ function resetFlyby() {
 function clearDepartureStyles() {
   if (!departureVisual) return;
   departureVisual.classList.remove('is-taking-off', 'is-returning');
-  for (const property of ['left', 'right', 'top', 'bottom', 'width', 'height']) departureVisual.style.removeProperty(property);
+  for (const property of ['left', 'right', 'top', 'bottom', 'width', 'height', '--departure-time']) departureVisual.style.removeProperty(property);
 }
 function finishTakeoff() {
   if (!takeoffPlaying) return;
   takeoffPlaying = false;
-  clearInterval(takeoffTimer);
   document.body.classList.remove('departure-active');
   if (departureHud) departureHud.hidden = true;
   if (takeoffReplay) takeoffReplay.hidden = false;
@@ -75,15 +76,30 @@ function finishTakeoff() {
   });
   clearTimeout(returnTimer);
   returnTimer = setTimeout(() => {
+    returnTimer = undefined;
     clearDepartureStyles();
     departureReturnRect = null;
     updatePreferences();
   }, 1050);
   updatePreferences();
 }
+const takeoffStages = [[0, '推力建立，进入跑道加速'], [3200, '抬轮，机头抬起'], [3900, '主轮离地，开始爬升'], [4720, '起落架收起中'], [5900, '穿云上升，朝你飞来'], [7150, '穿过云隙，接入博客首页']];
+function updateTakeoffProgress(seconds) {
+  if (!takeoffPlaying) return;
+  const elapsed = seconds * 1000;
+  const stage = takeoffStages.reduce((current, item) => elapsed >= item[0] ? item : current, takeoffStages[0]);
+  if (departureStatus && departureStatus.textContent !== stage[1]) departureStatus.textContent = stage[1];
+  const progress = Math.floor(Math.min(1, elapsed / takeoffDuration) * 100);
+  if (departureProgress) {
+    departureProgress.setAttribute('aria-valuenow', String(progress));
+    departureProgress.setAttribute('aria-valuetext', stage[1]);
+  }
+  if (departureFill) departureFill.style.transform = `scaleX(${Math.min(1, elapsed / takeoffDuration)})`;
+  departureVisual?.style.setProperty('--departure-time', seconds.toFixed(4));
+}
 function startTakeoff() {
-  if (!sceneReady || !hasMotion() || takeoffPlaying || !departureVisual) return false;
-  clearTimeout(returnTimer);
+  if (!sceneReady || !hasMotion() || takeoffPlaying || returnTimer || !departureVisual) return false;
+  resetFlyby();
   clearDepartureStyles();
   departureReturnRect = departureVisual.getBoundingClientRect();
   departureVisual.classList.add('is-taking-off');
@@ -91,32 +107,28 @@ function startTakeoff() {
   if (departureHud) departureHud.hidden = false;
   if (takeoffReplay) takeoffReplay.hidden = true;
   takeoffPlaying = true;
-  try { sessionStorage.setItem('aeronote-takeoff', 'seen'); } catch {}
-  const started = scene?.playTakeoff(finishTakeoff);
+  updateTakeoffProgress(0);
+  const started = scene?.playTakeoff(finishTakeoff, updateTakeoffProgress);
   if (!started) {
     takeoffPlaying = false;
     document.body.classList.remove('departure-active');
     if (departureHud) departureHud.hidden = true;
+    if (takeoffReplay) takeoffReplay.hidden = false;
+    departureReturnRect = null;
     clearDepartureStyles();
+    updatePreferences();
     return false;
   }
-  const begun = performance.now();
-  const stages = [[0, '沿跑道加速'], [2700, '抬轮离地，开始爬升'], [4300, '起落架收起中'], [5800, '穿过云层，前往巡航高度'], [7300, '返回航志首页']];
-  clearInterval(takeoffTimer);
-  takeoffTimer = setInterval(() => {
-    const elapsed = performance.now() - begun;
-    const stage = stages.reduce((current, item) => elapsed >= item[0] ? item : current, stages[0]);
-    if (departureStatus) departureStatus.textContent = stage[1];
-  }, 250);
+  try { sessionStorage.setItem('aeronote-takeoff', 'seen'); } catch {}
   updatePreferences();
   return true;
 }
 function skipTakeoff() {
-  if (!takeoffPlaying) return;
+  if (!takeoffPlaying && !returnTimer) return;
   scene?.skipTakeoff();
   takeoffPlaying = false;
-  clearInterval(takeoffTimer);
   clearTimeout(returnTimer);
+  returnTimer = undefined;
   departureReturnRect = null;
   document.body.classList.remove('departure-active');
   clearDepartureStyles();
@@ -147,6 +159,7 @@ reduced.addEventListener('change', (event) => {
   if (preference === null || preference === undefined) {
     root.dataset.motion = event.matches ? 'off' : 'on';
     scene?.setMotion(hasMotion());
+    if (!hasMotion() && takeoffPlaying) skipTakeoff();
     resetFlyby();
     updatePreferences();
   }
@@ -176,7 +189,8 @@ document.addEventListener('click', (event) => {
 // Static content and fallback artwork appear before the optional WebGL import.
 const canvas = $('#flight-canvas');
 if (canvas) {
-  import('./flight-scene.js').then(({ createFlightScene }) => {
+  import('./flight-scene.js').then(({ createFlightScene, TAKEOFF_DURATION }) => {
+    takeoffDuration = TAKEOFF_DURATION * 1000;
     scene = createFlightScene({
       canvas,
       theme: root.dataset.theme,
@@ -195,13 +209,7 @@ if (canvas) {
       onError: () => {
         sceneReady = false;
         resetFlyby();
-        if (takeoffPlaying) {
-          takeoffPlaying = false;
-          clearInterval(takeoffTimer);
-          document.body.classList.remove('departure-active');
-          clearDepartureStyles();
-          if (departureHud) departureHud.hidden = true;
-        }
+        skipTakeoff();
         $('.flight-visual').classList.remove('is-ready');
         updatePreferences();
       }
@@ -429,12 +437,15 @@ $('[data-copy-feed]')?.addEventListener('click', async () => {
 });
 addEventListener('pagehide', event => {
   resetFlyby();
+  skipTakeoff();
+  clearTimeout(returnTimer);
+  returnTimer = undefined;
+  departureReturnRect = null;
+  clearDepartureStyles();
   if (event.persisted) scene?.setMotion(hasMotion());
   else scene?.destroy();
   clearTimeout(toastTimer);
   clearTimeout(searchTimer);
   clearTimeout(dossierTimer);
-  clearInterval(takeoffTimer);
-  clearTimeout(returnTimer);
   updatePreferences();
 });

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 530" role="img" aria-labelledby="title desc">
+  <title id="title">窗边的慢早晨</title>
+  <desc id="desc">晨光落在窗台、茶杯和一枝绿叶上。</desc>
+  <defs>
+    <linearGradient id="wall" x2="0" y2="1"><stop stop-color="#e8f0ed"/><stop offset="1" stop-color="#cbd9d7"/></linearGradient>
+    <linearGradient id="light" x2="1" y2="1"><stop stop-color="#fff2d1" stop-opacity=".95"/><stop offset="1" stop-color="#efc67c" stop-opacity=".15"/></linearGradient>
+    <linearGradient id="cup" x2="0" y2="1"><stop stop-color="#fffdf5"/><stop offset="1" stop-color="#d8dfdc"/></linearGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="20"/></filter>
+  </defs>
+  <rect width="800" height="530" fill="url(#wall)"/>
+  <circle cx="590" cy="122" r="98" fill="#fff1ce" opacity=".8" filter="url(#soft)"/>
+  <rect x="433" y="0" width="367" height="326" fill="#a9c3ca" opacity=".48"/>
+  <path d="M438 0v327M614 0v327M800 212H434" stroke="#edf2e9" stroke-width="16" opacity=".88"/>
+  <path d="M438 0h176v210H438z" fill="url(#light)" opacity=".88"/>
+  <path d="M440 315 800 203v179L430 422z" fill="#d6b97d" opacity=".17"/>
+  <rect y="406" width="800" height="124" fill="#a8b9b4"/>
+  <rect y="402" width="800" height="15" fill="#738d88" opacity=".62"/>
+  <ellipse cx="383" cy="457" rx="179" ry="24" fill="#506c67" opacity=".13"/>
+  <path d="M577 412c-2-51 2-91 27-128m-25 111c-34-16-55-39-67-68m69 48c25-35 48-53 78-61" fill="none" stroke="#647f70" stroke-width="7" stroke-linecap="round"/>
+  <path d="M572 361c-24-4-46-19-57-43 27-2 49 12 57 43m5 11c8-28 26-48 54-60-3 29-20 51-54 60m-18-42c-5-27-1-49 15-70 14 23 13 48-15 70" fill="#7d9b79"/>
+  <path d="M314 329h128l-12 113q-2 17-20 17h-65q-18 0-20-17z" fill="url(#cup)" stroke="#d5dfdc" stroke-width="4"/>
+  <path d="M436 351h20q30 0 30 30t-31 31h-18" fill="none" stroke="#e9eee8" stroke-width="13"/>
+  <ellipse cx="378" cy="332" rx="66" ry="13" fill="#f5f3ea" stroke="#ced8d3" stroke-width="4"/>
+  <ellipse cx="378" cy="334" rx="46" ry="7" fill="#9f7960" opacity=".83"/>
+  <path d="M347 304c-14-14 13-18 1-34m32 35c-14-14 12-19 1-34" fill="none" stroke="#fff8e8" stroke-width="4" stroke-linecap="round" opacity=".66"/>
+  <path d="M145 493h512" stroke="#ecede2" stroke-width="3" opacity=".45"/>
+</svg>

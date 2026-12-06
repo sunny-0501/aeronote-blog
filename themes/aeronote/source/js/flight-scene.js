@@ -1,13 +1,20 @@
 import * as THREE from './vendor/three.module.min.js';
+import { GLTFLoader } from '../models/GLTFLoader.js';
 
 const TAU = Math.PI * 2;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const lerp = (a, b, t) => a + (b - a) * t;
 const smoothstep = (t) => (t = clamp(t, 0, 1)) * t * (3 - 2 * t);
+const easeOutCubic = (t) => 1 - (1 - clamp(t, 0, 1)) ** 3;
+const easeInOutCubic = (t) => {
+  t = clamp(t, 0, 1);
+  return t < 0.5 ? 4 * t ** 3 : 1 - ((-2 * t + 2) ** 3) / 2;
+};
 const BASE_BANK = -0.022;
 const BASE_PITCH = -0.022;
+export const TAKEOFF_DURATION = 8.25;
 const VIEW_DIRECTION = new THREE.Vector3(-8, 4.5, 9).normalize();
-const VIEW_TARGET = new THREE.Vector3(0.2, 0.32, 0.1);
+const VIEW_TARGET = new THREE.Vector3(0.2, 0.02, 0.1);
 
 function seededRandom(seed) {
   return () => {
@@ -379,6 +386,13 @@ function makeEngine(config, materials) {
   fan.add(new THREE.Mesh(fanGeometry(), materials.fan));
   const disc = new THREE.Mesh(new THREE.CircleGeometry(0.36, 64), materials.intake);
   disc.rotation.y = -Math.PI / 2;
+  const thrust = new THREE.Mesh(new THREE.ConeGeometry(0.19, 1.45, 24, 2, true), materials.thrust);
+  thrust.name = 'thrust-plume';
+  thrust.rotation.z = -Math.PI / 2;
+  thrust.position.x = 1.16;
+  thrust.scale.set(0.18, 1, 0.18);
+  thrust.visible = false;
+  group.add(thrust);
   disc.position.x = -0.39;
   group.add(disc);
   const spinner = revolvedGeometry([[-0.40, 0.112], [-0.52, 0.105], [-0.65, 0.075], [-0.73, 0.032], [-0.75, 0.001]], { along: 32, around: 40 });
@@ -421,6 +435,7 @@ function aircraftConfig(model) {
   return {
     airbus,
     stretch: airbus ? 1.035 : 1,
+    mainWheelAxles: airbus ? [-0.25, 0, 0.25] : [-0.18, 0.18],
     windows: airbus ? 52 : 49,
     rows: airbus ? [
       [-6.12, 0.001, 0.001, -0.015], [-6.00, 0.13, 0.12, -0.005],
@@ -447,12 +462,14 @@ function makeAircraft(model, materials) {
   const group = new THREE.Group();
   group.name = model;
   const gearParts = [];
+  const wingMeshes = [];
   const airflow = new THREE.Group();
   airflow.name = 'airflow';
   const { geometry, sample } = makeFuselage(config.rows);
   group.add(new THREE.Mesh(geometry, materials.body));
   const sweep = (x) => lerp(Math.PI, 2.13 - 1.36 * smoothstep((x + 2.5) / 8.2),
     smoothstep((x + 5.15 * config.stretch) / 0.85));
+  const thrustParts = [];
   const navy = [];
   const accents = [];
   for (const side of [-1, 1]) {
@@ -528,6 +545,7 @@ function makeAircraft(model, materials) {
   for (const side of [-1, 1]) {
     const wingMesh = new THREE.Mesh(wing, [materials.wing, materials.orange]);
     wingMesh.scale.z = side;
+    wingMeshes.push({ mesh: wingMesh, side });
     group.add(wingMesh);
     const tail = new THREE.Mesh(stabilizer, materials.wing);
     tail.scale.z = side;
@@ -536,6 +554,7 @@ function makeAircraft(model, materials) {
     nacelle.position.set(-1.25, -0.80, side * 2.08);
     group.add(nacelle);
     fans.push(nacelle.getObjectByName('fan'));
+    thrustParts.push(nacelle.getObjectByName('thrust-plume'));
     const enginePylon = new THREE.Mesh(pylon, materials.wing);
     enginePylon.position.z = side * 2.08;
     group.add(enginePylon);
@@ -549,19 +568,21 @@ function makeAircraft(model, materials) {
     brace.position.set(-0.17, -0.36, side * 0.08);
     brace.rotation.z = -0.3;
     mainGear.add(brace);
-    const truck = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.075, 0.09), materials.gear);
+    const truck = new THREE.Mesh(new THREE.BoxGeometry(config.airbus ? 0.66 : 0.50, 0.075, 0.09), materials.gear);
     truck.position.set(0, -0.79, 0);
     mainGear.add(truck);
     const mainWheels = [];
-    for (const offset of [-0.17, 0.17]) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.225, 0.14, 24), materials.tire);
-      wheel.rotation.x = Math.PI / 2;
-      wheel.position.set(0, -0.98, offset);
-      mainGear.add(wheel);
-      mainWheels.push(wheel);
+    for (const axle of config.mainWheelAxles) {
+      for (const offset of [-0.12, 0.12]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.225, 0.14, 24), materials.tire);
+        wheel.rotation.x = Math.PI / 2;
+        wheel.position.set(axle, -0.98, offset);
+        mainGear.add(wheel);
+        mainWheels.push(wheel);
+      }
     }
     group.add(mainGear);
-    gearParts.push({ pivot: mainGear, wheels: mainWheels, retract: -1.15 });
+    gearParts.push({ pivot: mainGear, wheels: mainWheels, retract: -1.15, radius: 0.225 });
     for (const span of [1.48, 2.8, 3.9]) {
       const row = wingSample(span);
       const pod = new THREE.Mesh(fairing, materials.wing);
@@ -604,7 +625,7 @@ function makeAircraft(model, materials) {
     noseWheels.push(wheel);
   }
   group.add(noseGear);
-  gearParts.push({ pivot: noseGear, wheels: noseWheels, retract: -1.32 });
+  gearParts.push({ pivot: noseGear, wheels: noseWheels, retract: -1.32, radius: 0.16 });
   for (const side of [-1, 1]) {
     const tipWake = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0.72, 0.39, side * 5.5), new THREE.Vector3(2.4, 0.34, side * 5.92),
@@ -632,8 +653,71 @@ function makeAircraft(model, materials) {
   group.add(new THREE.Mesh(fin, [materials.navy, materials.orange]));
   group.rotation.set(BASE_BANK, 0, BASE_PITCH);
   group.position.y = 0.08;
-  return { group, fans, gearParts, airflow };
+  return { group, fans, gearParts, airflow, wingMeshes, thrustParts, controlSurfaces: [], fanParts: [] };
 }
+const REAL_AIRCRAFT_LENGTH = { b787: 12.4, a350: 13.2 };
+
+function makeRealAircraft(gltf, model, materials) {
+  const group = new THREE.Group();
+  group.name = `${model}-realistic`;
+  group.userData.sharedAsset = true;
+  const asset = gltf.scene.clone(true);
+  asset.userData.sharedAsset = true;
+  const bounds = new THREE.Box3().setFromObject(asset);
+  const size = bounds.getSize(new THREE.Vector3());
+  const center = bounds.getCenter(new THREE.Vector3());
+  const scale = REAL_AIRCRAFT_LENGTH[model] / Math.max(size.z, 0.001);
+  asset.scale.setScalar(scale);
+  asset.rotation.y = Math.PI / 2;
+  asset.position.set(-center.z * scale, -center.y * scale, center.x * scale);
+  const controlSurfaces = [];
+  const fanParts = [];
+  asset.traverse((object) => {
+    object.userData.sharedAsset = true;
+    if (!object.isMesh) return;
+    const nodeName = (object.name || '').toLowerCase();
+    if (/(flap|slat|aileron|elevator|rudder)/.test(nodeName)) controlSurfaces.push({ node: object, base: object.rotation.clone(), kind: nodeName });
+    if (/(fan|turbine)/.test(nodeName)) fanParts.push(object);
+    object.frustumCulled = false;
+    const sourceMaterials = Array.isArray(object.material) ? object.material : [object.material];
+    const materialsCopy = sourceMaterials.map((material) => {
+      const copy = material.clone();
+      if ('roughness' in copy) copy.roughness = Math.min(copy.roughness, 0.34);
+      if ('metalness' in copy) copy.metalness = Math.min(copy.metalness, 0.24);
+      if ('envMapIntensity' in copy) copy.envMapIntensity = 0.95;
+      return copy;
+    });
+    object.material = materialsCopy.length === 1 ? materialsCopy[0] : materialsCopy;
+  });
+  group.add(asset);
+
+  const thrustParts = [];
+  const airflow = new THREE.Group();
+  airflow.name = 'airflow';
+  const sidePositions = [-1, 1];
+  for (const side of sidePositions) {
+    const plume = new THREE.Mesh(new THREE.ConeGeometry(0.19, 1.35, 24, 2, true), materials.thrust);
+    plume.name = 'thrust-plume';
+    plume.rotation.z = -Math.PI / 2;
+    plume.position.set(0.62, -0.62, side * 2.08);
+    plume.scale.set(0.18, 0.2, 0.18);
+    plume.visible = false;
+    group.add(plume);
+    thrustParts.push(plume);
+
+    const wake = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.38, -0.55, side * 2.08),
+      new THREE.Vector3(1.7, -0.52, side * 2.16),
+      new THREE.Vector3(3.9, -0.42, side * 2.36),
+      new THREE.Vector3(6.3, -0.26, side * 2.62),
+    ]);
+    airflow.add(new THREE.Mesh(new THREE.TubeGeometry(wake, 34, 0.018, 6, false), materials.airflow));
+  }
+  airflow.visible = false;
+  group.add(airflow);
+  return { group, fans: [], gearParts: [], airflow, wingMeshes: [], thrustParts, controlSurfaces, fanParts };
+}
+
 
 function canvasTexture(doc, width, height, draw) {
   const canvas = doc.createElement('canvas');
@@ -649,26 +733,32 @@ function canvasTexture(doc, width, height, draw) {
 }
 
 function cloudTexture(doc) {
-  return canvasTexture(doc, 512, 256, (ctx) => {
+  return canvasTexture(doc, 768, 384, (ctx) => {
     const random = seededRandom(787350);
-    for (let i = 0; i < 32; i += 1) {
-      const x = 70 + random() * 370;
-      const y = 107 + Math.sin(x / 86) * 16 + (random() - 0.5) * 52;
-      const radius = 34 + random() * 43;
-      const gradient = ctx.createRadialGradient(x, y, radius * 0.12, x, y, radius);
-      gradient.addColorStop(0, 'rgba(255,255,255,0.76)');
-      gradient.addColorStop(0.54, 'rgba(255,255,255,0.45)');
-      gradient.addColorStop(1, 'rgba(255,255,255,0)');
+    for (let i = 0; i < 58; i += 1) {
+      const x = 55 + random() * 658;
+      const y = 176 + Math.sin(x / 115) * 19 + (random() - 0.5) * 108;
+      const radiusX = 26 + random() * 53;
+      const radiusY = radiusX * (0.46 + random() * 0.48);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate((random() - 0.5) * 0.28);
+      ctx.scale(1, radiusY / radiusX);
+      const gradient = ctx.createRadialGradient(-radiusX * 0.12, -radiusX * 0.19, radiusX * 0.05, 0, 0, radiusX);
+      gradient.addColorStop(0, 'rgba(255,255,255,0.82)');
+      gradient.addColorStop(0.48, 'rgba(251,253,255,0.61)');
+      gradient.addColorStop(1, 'rgba(224,237,246,0)');
       ctx.fillStyle = gradient;
-      ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+      ctx.fillRect(-radiusX, -radiusX, radiusX * 2, radiusX * 2);
+      ctx.restore();
     }
     ctx.globalCompositeOperation = 'source-atop';
-    const shade = ctx.createLinearGradient(0, 55, 0, 210);
-    shade.addColorStop(0, '#ffffff');
-    shade.addColorStop(0.5, '#f0f7fb');
-    shade.addColorStop(1, '#afc6d8');
+    const shade = ctx.createLinearGradient(0, 46, 0, 342);
+    shade.addColorStop(0, 'rgba(255,255,255,0.95)');
+    shade.addColorStop(0.42, 'rgba(246,250,253,0.88)');
+    shade.addColorStop(1, 'rgba(142,171,192,0.8)');
     ctx.fillStyle = shade;
-    ctx.fillRect(0, 0, 512, 256);
+    ctx.fillRect(0, 0, 768, 384);
   });
 }
 
@@ -687,6 +777,17 @@ function contrailTexture(doc) {
     edge.addColorStop(0.5, '#ffffff');
     edge.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = edge;
+    ctx.fillRect(0, 0, width, height);
+  });
+}
+
+function groundShadowTexture(doc) {
+  return canvasTexture(doc, 256, 128, (ctx, width, height) => {
+    const gradient = ctx.createRadialGradient(width * 0.5, height * 0.5, 2, width * 0.5, height * 0.5, width * 0.5);
+    gradient.addColorStop(0, 'rgba(5,24,37,0.48)');
+    gradient.addColorStop(0.36, 'rgba(8,32,47,0.24)');
+    gradient.addColorStop(1, 'rgba(8,32,47,0)');
+    ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, width, height);
   });
 }
@@ -711,6 +812,13 @@ function createMaterials() {
     spinner: paint(0x8ba0ad, { metalness: 0.85, roughness: 0.24 }),
     exhaust: new THREE.MeshStandardMaterial({ color: 0x465462, metalness: 0.8, roughness: 0.4, side: THREE.DoubleSide }),
     seam: new THREE.LineBasicMaterial({ color: 0x526a79, transparent: true, opacity: 0.23, depthWrite: false }),
+    thrust: new THREE.MeshBasicMaterial({ color: 0xb9e9ff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+    runwayWet: new THREE.MeshPhysicalMaterial({ color: 0x6d8795, roughness: 0.22, metalness: 0.34, transparent: true, opacity: 0.18, depthWrite: false }),
+    runwayLight: new THREE.MeshBasicMaterial({ color: 0xf5efd0, transparent: true, opacity: 0.9, toneMapped: false }),
+    runwayRed: new THREE.MeshBasicMaterial({ color: 0xff5f4f, transparent: true, opacity: 0.9, toneMapped: false }),
+    cloudVolume: new THREE.MeshStandardMaterial({ color: 0xeaf5fb, roughness: 1, transparent: true, opacity: 0.11, depthWrite: false }),
+    ground: new THREE.MeshStandardMaterial({ color: 0x293b46, roughness: 0.96, metalness: 0.02 }),
+    groundShadow: new THREE.MeshBasicMaterial({ color: 0x071d2b, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }),
     gear: new THREE.MeshStandardMaterial({ color: 0x8797a2, metalness: 0.58, roughness: 0.36 }),
     tire: new THREE.MeshStandardMaterial({ color: 0x202a32, roughness: 0.82 }),
     airflow: new THREE.MeshBasicMaterial({ color: 0xd9efff, transparent: true, opacity: 0.28, depthWrite: false }),
@@ -725,7 +833,10 @@ function createMaterials() {
 
 function disposeGeometry(root) {
   const geometries = new Set();
-  if (root) root.traverse((object) => { if (object.geometry && !object.isSprite) geometries.add(object.geometry); });
+  if (root) root.traverse((object) => {
+    if (object.userData.sharedAsset) return;
+    if (object.geometry && !object.isSprite) geometries.add(object.geometry);
+  });
   geometries.forEach((geometry) => geometry.dispose());
 }
 
@@ -741,13 +852,25 @@ export function createFlightScene({
   let currentModel = model === 'a350' ? 'a350' : 'b787';
   let motionEnabled = Boolean(motion);
   let renderer = null;
+  let controlSurfaces = [];
+  let fanParts = [];
   let scene = null;
   let camera = null;
   let materials = null;
   let aircraft = null;
   let fans = [];
+  let wingMeshes = [];
+  let fanAngle = 0;
+  let fanRate = 18;
   let gearParts = [];
   let airflowGroup = null;
+  let thrustParts = [];
+  let groundShadow = null;
+  let groundShadowMap = null;
+  const assetCache = new Map();
+  const assetLoader = new GLTFLoader();
+  let assetReady = false;
+  let realAircraft = false;
   let runway = null;
   let takeoff = null;
   let clouds = [];
@@ -848,7 +971,7 @@ export function createFlightScene({
     const tanHorizontal = tanVertical * camera.aspect;
     // Fit actual mesh vertices, not the much larger empty corners of a wing/body box.
     // The margin also accommodates pointer banking and the limited drag orbit.
-    cameraRadius = 14.5;
+    cameraRadius = realAircraft ? 44 : 14.5;
     for (let i = 0; i < fitSamples.length; i += 3) {
       cameraRadius = Math.max(cameraRadius,
         fitSamples[i + 2] + Math.abs(fitSamples[i]) / (tanHorizontal * 0.86),
@@ -885,39 +1008,50 @@ export function createFlightScene({
     lights.key.color.set(night ? 0xb1d0ff : 0xfff5e8);
     lights.key.intensity = night ? 2.35 : 3.3;
     lights.fill.color.set(night ? 0x6c99d5 : 0xcce7ff);
+
     lights.fill.intensity = night ? 0.55 : 1.45;
     lights.rim.color.set(night ? 0x8aaff2 : 0xf3f9ff);
     lights.rim.intensity = night ? 1.6 : 2.1;
     for (const [material, strength] of environmentStrength) material.envMapIntensity = strength * (night ? 0.35 : 1);
     for (const cloud of clouds) {
-      cloud.sprite.material.color.set(night ? 0x7293c0 : 0xffffff);
-      cloud.sprite.material.opacity = cloud.opacity * (night ? 0.6 : 1);
+      for (const sprite of cloud.sprites) {
+        sprite.material.color.set(night ? 0x7293c0 : 0xffffff);
+        sprite.material.opacity = sprite.userData.opacity * (night ? 0.6 : 1);
+      }
     }
     if (stars) stars.visible = night;
+    materials.cloudVolume.color.set(night ? 0x6686ad : 0xeaf5fb);
+    materials.cloudVolume.opacity = night ? 0.08 : 0.12;
+    materials.thrust.color.set(night ? 0x72b7e8 : 0xb9e9ff);
     materials.contrail.color.set(night ? 0x7c9fc7 : 0xd9e7f2);
     materials.contrail.opacity = night ? 0.19 : 0.29;
     materials.red.emissiveIntensity = materials.green.emissiveIntensity = night ? 2.0 : 0.6;
   }
-
-  function rebuildEnvironment() {
-    if (environment) environment.dispose();
-    environment = null;
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    try { environment = pmrem.fromEquirectangular(studioMap); } finally { pmrem.dispose(); }
-    scene.environment = environment.texture;
+  function loadRealAircraft(model) {
+    const key = model === 'a350' ? 'a350' : 'b787';
+    if (!assetCache.has(key)) {
+      const url = new URL(`../models/${key === 'a350' ? 'a359-realistic' : 'b789-realistic'}.glb`, import.meta.url).href;
+      assetCache.set(key, new Promise((resolve, reject) => assetLoader.load(url, resolve, undefined, reject)));
+    }
+    return assetCache.get(key);
   }
 
-  function installModel() {
-    const next = makeAircraft(currentModel, materials);
+  function installAircraft(next) {
     const previous = aircraft;
     aircraft = next.group;
+    controlSurfaces = next.controlSurfaces || [];
+    fanParts = next.fanParts || [];
     fans = next.fans;
+    wingMeshes = next.wingMeshes;
     gearParts = next.gearParts;
     airflowGroup = next.airflow;
-    gearParts.forEach((part) => { part.pivot.rotation.z = takeoff ? 0 : part.retract; });
+    controlSurfaces.forEach(({ node, base }) => { node.rotation.copy(base); });
+    fanParts.forEach((fan) => { fan.rotation.x = 0; });
+    thrustParts = next.thrustParts;
+    gearParts.forEach((part) => { part.pivot.rotation.z = takeoff ? 0 : part.retract; part.pivot.visible = Boolean(takeoff); });
     if (airflowGroup) airflowGroup.visible = Boolean(takeoff);
+    thrustParts.forEach((part) => { part.visible = false; });
     scene.add(aircraft);
-    // Contrails are excluded from fitting; they deliberately extend out of frame.
     measureAircraft();
     const trailGeometry = makeContrailGeometry();
     for (const side of [-1, 1]) {
@@ -936,44 +1070,164 @@ export function createFlightScene({
     pose.yaw = 0;
     fitCamera();
   }
+  async function installRealModel() {
+    try {
+      const gltf = await loadRealAircraft(currentModel);
+      assetReady = true;
+      realAircraft = true;
+      installAircraft(makeRealAircraft(gltf, currentModel, materials));
+    } catch (error) {
+      assetReady = true;
+      realAircraft = false;
+      installAircraft(makeAircraft(currentModel, materials));
+      notify(onError, new Error(`真实飞机模型加载失败，已使用回退模型：${error.message}`));
+    }
+  }
+
+  function rebuildEnvironment() {
+    if (environment) environment.dispose();
+    environment = null;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    try { environment = pmrem.fromEquirectangular(studioMap); } finally { pmrem.dispose(); }
+    scene.environment = environment.texture;
+  }
+
+  function installModel() {
+    installAircraft(makeAircraft(currentModel, materials));
+    realAircraft = false;
+    return installRealModel();
+  }
+  function updateRealControls({ rotation = 0, bank = 0, yaw = 0, climb = 0, thrust = 0 } = {}) {
+    if (!realAircraft) return;
+    for (const { node, base, kind } of controlSurfaces) {
+      const isFlap = /flap|slat/.test(kind);
+      const isPitch = /elevator/.test(kind);
+      const isRoll = /aileron/.test(kind);
+      const isYaw = /rudder/.test(kind);
+      const deflection = isFlap ? 0.16 * (1 - climb * 0.78)
+        : isPitch ? -0.16 * rotation
+          : isRoll ? bank * 0.42
+            : isYaw ? yaw * 0.3 : 0;
+      node.rotation.set(base.x, base.y, base.z + deflection);
+    }
+    const fanSpin = (18 + thrust * 64) * 0.016;
+    for (const fan of fanParts) fan.rotation.x += fanSpin;
+  }
 
   function updateTakeoff(dt) {
     if (!takeoff) return;
-    takeoff.time += dt;
+    takeoff.time = Math.min(TAKEOFF_DURATION, takeoff.time + dt);
+
     const t = takeoff.time;
-    const roll = smoothstep(t / 3.75);
-    const rotation = smoothstep((t - 3.45) / 0.9);
-    const climb = smoothstep((t - 4.05) / 2.85);
-    const returnToHero = smoothstep((t - 7.15) / 1.1);
-    const retract = smoothstep((t - 4.72) / 1.25);
-    const x = lerp(4.2, -3.4, roll);
-    const y = lerp(0.08, 2.45, climb) * (1 - returnToHero) + 0.08 * returnToHero;
-    aircraft.position.set(lerp(x, 0, returnToHero), y, 0);
-    aircraft.rotation.set(BASE_BANK, 0, lerp(BASE_PITCH - 0.24 * rotation, BASE_PITCH, returnToHero));
+    const groundEnd = 3.58;
+    const liftoff = 3.72;
+    const groundProgress = easeInOutCubic(t / groundEnd);
+    const runwayDistance = 10.2 * (0.18 * groundProgress + 0.82 * groundProgress ** 1.55);
+    const runwaySpeed = 0.6 + 3.1 * easeOutCubic(t / groundEnd);
+    const rotation = smoothstep((t - 3.02) / 0.62);
+    const climbProgress = clamp((t - liftoff) / 3.25, 0, 1);
+    const climbCurve = easeOutCubic(climbProgress);
+    const climbHeight = 3.15 * climbCurve;
+    const climbDistance = 5.35 * climbCurve;
+    const returnToHero = easeInOutCubic((t - 7.02) / 1.23);
+    const retract = smoothstep((t - 4.45) / 1.45);
+    const approach = smoothstep((t - 4.95) / 1.55) * (1 - returnToHero);
+    const x = 7.7 - runwayDistance - climbDistance;
+    const groundVibration = Math.sin(t * 31) * 0.0042
+      * smoothstep(t / 0.32) * (1 - smoothstep((t - 3.12) / 0.38));
+    const y = (0.08 + groundVibration + climbHeight) * (1 - returnToHero) + 0.08 * returnToHero;
+    aircraft.position.set(lerp(x, 0, returnToHero), y, Math.sin(t * 0.9) * 0.08 * (1 - returnToHero));
+    cameraDirection.copy(camera.position).sub(VIEW_TARGET).normalize();
+    aircraft.position.addScaledVector(cameraDirection, approach * 5.1);
+
+    const turnIntoView = smoothstep((t - 4.65) / 1.8) * (1 - returnToHero);
+    const pitch = lerp(BASE_PITCH - 0.24 * rotation - 0.045 * approach, BASE_PITCH, returnToHero);
+    const bank = lerp(BASE_BANK - 0.075 * turnIntoView, BASE_BANK, returnToHero);
+    const yaw = lerp(0.2 * turnIntoView + 0.045 * approach, 0, returnToHero);
+    aircraft.rotation.set(bank, yaw, pitch);
+
+    const tracking = smoothstep((t - 0.72) / 2.15) * (1 - returnToHero);
+    scratch.set(x * 0.34 * tracking, climbHeight * 0.16 * tracking, 0);
+    camera.position.add(scratch);
+    camera.lookAt(scratch.add(VIEW_TARGET));
+    camera.fov = (takeoff.baseFov || 35)
+      + (2.8 * groundProgress + 3.5 * approach + 1.4 * climbProgress) * (1 - returnToHero);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+
+    const wingLoad = smoothstep((t - 3.18) / 0.55)
+      * (1 - smoothstep((t - 6.65) / 1.2)) * (1 - returnToHero);
+    const wingFlex = (0.006 + climbProgress * 0.0025 + Math.sin(t * 2.2) * 0.0012) * wingLoad;
+    wingMeshes.forEach(({ mesh, side }) => { mesh.rotation.x = -side * wingFlex; });
+
+    const wheelDistance = runwayDistance + Math.max(0, t - groundEnd) * runwaySpeed * 0.22;
     gearParts.forEach((part) => {
       part.pivot.rotation.z = lerp(0, part.retract, retract);
-      part.wheels.forEach((wheel) => { wheel.rotation.z = t * 8; });
+      part.pivot.visible = retract < 0.999;
+      const wheelAngle = wheelDistance / part.radius;
+      part.wheels.forEach((wheel) => { wheel.rotation.z = wheelAngle; });
     });
-    if (airflowGroup) airflowGroup.visible = t > 4.15 && t < 7.8;
-    materials.airflow.opacity = 0.26 * (1 - returnToHero) * smoothstep((t - 4.1) / 1.2);
-    if (runway) runway.position.x = 14 * smoothstep(t / 3.75) * (1 - returnToHero);
-    const cloudTravel = 12 * smoothstep((t - 4.3) / 2.2) * (1 - returnToHero);
-    for (const cloud of clouds) {
-      cloud.sprite.position.set(cloud.x + cloudTravel * (cloud.z < 0 ? 1 : 0.7), cloud.y, cloud.z);
+
+    const thrustLevel = clamp(0.08 + 0.92 * smoothstep(t / 1.15), 0, 1)
+      * (1 - smoothstep((t - 6.65) / 1.05)) * (1 - returnToHero);
+    materials.thrust.opacity = 0.24 * thrustLevel;
+    updateRealControls({ rotation, bank, yaw, climb: climbProgress, thrust: thrustLevel });
+    const thrustPulse = 1 + Math.sin(t * 12) * 0.035;
+    thrustParts.forEach((part) => {
+      part.visible = thrustLevel > 0.005;
+      part.scale.set(0.2 + thrustLevel * 0.1, (0.2 + thrustLevel * 1.35) * thrustPulse, 0.2 + thrustLevel * 0.1);
+    });
+
+    const wake = smoothstep((t - 3.82) / 0.42)
+      * (1 - smoothstep((t - 6.85) / 0.7)) * (1 - returnToHero);
+    if (airflowGroup) airflowGroup.visible = wake > 0.001;
+    materials.airflow.opacity = 0.34 * wake;
+    materials.contrail.opacity = 0.16 + 0.2 * climbProgress;
+
+    const runwayOffset = runwayDistance * 1.58 * (1 - returnToHero);
+    if (runway) {
+      runway.position.x = runwayOffset;
+      runway.visible = t < 5.35 && returnToHero < 0.6;
     }
-    if (t < 8.25) return;
+    if (groundShadow) {
+      const shadowHeight = clamp(aircraft.position.y, 0, 3.1);
+      groundShadow.position.set(aircraft.position.x - runwayOffset, -1.255, aircraft.position.z);
+      groundShadow.scale.set(1 + shadowHeight * 0.18, 1 + shadowHeight * 0.11, 1);
+      materials.groundShadow.opacity = 0.38 * (1 - shadowHeight / 3.2) * (1 - returnToHero);
+      groundShadow.visible = materials.groundShadow.opacity > 0.01;
+    }
+
+    const cloudTravel = (8.5 * smoothstep((t - 3.92) / 1.45)
+      + 5.2 * smoothstep((t - 5.35) / 1.35)) * (1 - returnToHero);
+    for (const cloud of clouds) {
+      const parallax = cloud.z > 0 ? 1.3 : 0.55;
+      cloud.sprite.position.set(cloud.x + cloudTravel * parallax,
+        cloud.y + Math.sin(t * 0.8 + cloud.phase) * 0.045, cloud.z);
+    }
+    notify(takeoff.onProgress, t);
+    if (t < TAKEOFF_DURATION) return;
     const finish = takeoff.onComplete;
+    const baseFov = takeoff.baseFov || 35;
     takeoff = null;
     if (runway) { runway.visible = false; runway.position.x = 0; }
+    if (groundShadow) { groundShadow.visible = false; groundShadow.position.set(0, -1.255, 0); }
+    materials.groundShadow.opacity = 0;
+    materials.thrust.opacity = 0;
+    thrustParts.forEach((part) => { part.visible = false; });
     if (airflowGroup) airflowGroup.visible = false;
     materials.airflow.opacity = 0.28;
+    materials.contrail.opacity = 0.29;
+    camera.fov = baseFov;
+    camera.updateProjectionMatrix();
     aircraft.position.set(0, 0.08, 0);
     aircraft.rotation.set(BASE_BANK, 0, BASE_PITCH);
-    gearParts.forEach((part) => { part.pivot.rotation.z = part.retract; });
+    aircraft.scale.setScalar(1);
+    wingMeshes.forEach(({ mesh }) => { mesh.rotation.x = 0; });
+    gearParts.forEach((part) => { part.pivot.rotation.z = part.retract; part.pivot.visible = false; });
     clouds.forEach((cloud) => cloud.sprite.position.set(cloud.x, cloud.y, cloud.z));
     notify(finish);
   }
-  function updateMotion(dt, elapsedDt) {
+  function updateMotion(dt, flightDt) {
     if (scrollDirty) {
       const value = win.scrollY || win.pageYOffset || 0;
       if (!resetScroll) scrollBank = clamp(scrollBank + clamp(value - lastScroll, -150, 150) * 0.00024, -0.055, 0.055);
@@ -1003,13 +1257,17 @@ export function createFlightScene({
     aircraft.position.set(0, 0.08 + Math.sin(elapsed * 0.64) * 0.045, 0);
     aircraft.rotation.set(pose.bank, pose.yaw, pose.pitch);
     aircraft.scale.setScalar(1);
-    for (const fan of fans) fan.rotation.x = elapsed * 44 + (takeoff ? smoothstep(takeoff.time / 3.5) * 24 : 0);
+    const targetFanRate = takeoff ? lerp(18, 62, smoothstep(takeoff.time / 2.4)) : 18;
+    fanRate = lerp(fanRate, targetFanRate, 1 - Math.exp(-1.8 * dt));
+    fanAngle += fanRate * dt;
+    for (const fan of fans) fan.rotation.x = fanAngle;
+    if (!takeoff) wingMeshes.forEach(({ mesh }) => { mesh.rotation.x = 0; });
     for (const cloud of clouds) {
       cloud.sprite.position.x = cloud.x + Math.sin(elapsed * 0.045 + cloud.phase) * 0.18;
       cloud.sprite.position.y = cloud.y + Math.sin(elapsed * 0.09 + cloud.phase) * 0.035;
     }
     if (stars) stars.material.opacity = 0.67 + Math.sin(elapsed * 0.33) * 0.035;
-    updateTakeoff(elapsedDt);
+    updateTakeoff(flightDt);
     if (!flyby) return;
     flyby.time += dt;
     const t = flyby.time;
@@ -1045,6 +1303,7 @@ export function createFlightScene({
     aircraft.position.set(0, 0.08, 0);
     aircraft.rotation.set(BASE_BANK, 0, BASE_PITCH);
     aircraft.scale.setScalar(1);
+    wingMeshes.forEach(({ mesh }) => { mesh.rotation.x = 0; });
     drag.yaw = drag.pitch = 0;
     updateCamera();
     for (const cloud of clouds) cloud.sprite.position.set(cloud.x, cloud.y, cloud.z);
@@ -1055,16 +1314,18 @@ export function createFlightScene({
     if (!canRender()) { lastTime = 0; return; }
     const elapsedDt = lastTime ? Math.max(0, (time - lastTime) / 1000) : 0;
     const dt = Math.min(elapsedDt, 0.05);
+    // Keep ordinary low frame rates at real speed without consuming a long stall.
+    const flightDt = Math.min(elapsedDt, 0.1);
     lastTime = time;
     try {
       if (motionEnabled) {
         elapsed += dt;
-        updateMotion(dt, elapsedDt);
+        updateMotion(dt, flightDt);
       } else {
         stillPose();
       }
       renderer.render(scene, camera);
-      if (!ready) {
+      if (!ready && assetReady) {
         ready = true;
         notify(onReady, api);
       }
@@ -1100,7 +1361,7 @@ export function createFlightScene({
 
   function pointerDown(event) {
     // Touch is intentionally left to the page, including all vertical scrolling.
-    if (!motionEnabled || flyby || event.pointerType === 'touch' || event.button !== 0) return;
+    if (!motionEnabled || flyby || takeoff || event.pointerType === 'touch' || event.button !== 0) return;
     drag.active = true;
     drag.id = event.pointerId;
     drag.x = event.clientX;
@@ -1217,9 +1478,15 @@ export function createFlightScene({
         takeoff = null;
         if (runway) { runway.visible = false; runway.position.x = 0; }
         if (airflowGroup) airflowGroup.visible = false;
+        if (groundShadow) { groundShadow.visible = false; groundShadow.position.set(0, -1.255, 0); }
+        materials.groundShadow.opacity = 0;
+        materials.thrust.opacity = 0;
+        thrustParts.forEach((part) => { part.visible = false; });
+        camera.fov = 35;
+        camera.updateProjectionMatrix();
         aircraft.position.set(0, 0.08, 0);
         aircraft.rotation.set(BASE_BANK, 0, BASE_PITCH);
-        gearParts.forEach((part) => { part.pivot.rotation.z = part.retract; });
+        gearParts.forEach((part) => { part.pivot.rotation.z = part.retract; part.pivot.visible = false; });
       }
       pointer.active = false;
       pointer.x = pointer.y = 0;
@@ -1232,7 +1499,7 @@ export function createFlightScene({
       requestFrame();
     },
     playFlyby() {
-      if (!motionEnabled || flyby || !canRender()) return false;
+      if (!motionEnabled || flyby || takeoff || !canRender()) return false;
       pointerUp();
       cameraDirection.copy(camera.position).sub(VIEW_TARGET).normalize();
       cameraRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
@@ -1243,13 +1510,15 @@ export function createFlightScene({
       requestFrame();
       return true;
     },
-    playTakeoff(onComplete = () => {}) {
+    playTakeoff(onComplete = () => {}, onProgress = () => {}) {
       if (!motionEnabled || !runway || takeoff || !canRender()) return false;
       flyby = null;
-      takeoff = { time: 0, onComplete };
+      pointerUp();
+      takeoff = { time: 0, onComplete, onProgress };
+      lastTime = 0;
       runway.position.x = 0;
       runway.visible = true;
-      gearParts.forEach((part) => { part.pivot.rotation.z = 0; part.wheels.forEach((wheel) => { wheel.rotation.z = 0; }); });
+      gearParts.forEach((part) => { part.pivot.rotation.z = 0; part.pivot.visible = true; part.wheels.forEach((wheel) => { wheel.rotation.z = 0; }); });
       if (airflowGroup) airflowGroup.visible = false;
       requestFrame();
       return true;
@@ -1259,9 +1528,15 @@ export function createFlightScene({
       takeoff = null;
       if (runway) { runway.visible = false; runway.position.x = 0; }
       if (airflowGroup) airflowGroup.visible = false;
+      if (groundShadow) { groundShadow.visible = false; groundShadow.position.set(0, -1.255, 0); }
+      materials.groundShadow.opacity = 0;
+      materials.thrust.opacity = 0;
+      thrustParts.forEach((part) => { part.visible = false; });
+      camera.fov = 35;
+      camera.updateProjectionMatrix();
       aircraft.position.set(0, 0.08, 0);
       aircraft.rotation.set(BASE_BANK, 0, BASE_PITCH);
-      gearParts.forEach((part) => { part.pivot.rotation.z = part.retract; });
+      gearParts.forEach((part) => { part.pivot.rotation.z = part.retract; part.pivot.visible = false; });
       clouds.forEach((cloud) => cloud.sprite.position.set(cloud.x, cloud.y, cloud.z));
       requestFrame();
     },
@@ -1294,16 +1569,34 @@ export function createFlightScene({
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set(x, y, z);
       runway.add(mesh);
+      return mesh;
     };
-    runwaySurface(64, 15, 0, 0, materials.runwayShoulder, -1.28);
-    runwaySurface(57, 12.4, 0, 0, materials.runway, -1.272);
-    runwaySurface(54, 0.12, 0, -5.45, materials.runwayMark, -1.265);
-    runwaySurface(54, 0.12, 0, 5.45, materials.runwayMark, -1.265);
-    for (let x = -25; x <= 25; x += 5) runwaySurface(1.25, 0.18, x, 0, materials.runwayMark, -1.263);
+    runwaySurface(76, 23, 0, 0, materials.ground, -1.34);
+    runwaySurface(64, 15, 0, 0, materials.runwayShoulder, -1.29);
+    runwaySurface(57, 12.4, 0, 0, materials.runway, -1.28);
+    runwaySurface(57, 11.9, 0, 0, materials.runwayWet, -1.275);
+    runwaySurface(54, 0.11, 0, -5.45, materials.runwayMark, -1.265);
+    runwaySurface(54, 0.11, 0, 5.45, materials.runwayMark, -1.265);
+    for (let x = -25; x <= 25; x += 5) runwaySurface(1.25, 0.18, x, 0, materials.runwayMark, -1.262);
     for (const x of [-22, 22]) {
-      for (let lane = -2; lane <= 2; lane += 1) runwaySurface(0.65, 0.42, x, lane * 0.86, materials.runwayMark, -1.262);
+      for (let lane = -2; lane <= 2; lane += 1) runwaySurface(0.65, 0.42, x, lane * 0.86, materials.runwayMark, -1.261);
     }
+    for (let x = -28; x <= 28; x += 4) {
+      for (const z of [-6.4, 6.4]) runwaySurface(0.18, 0.12, x, z, materials.runwayLight, -1.258);
+    }
+    for (const x of [-29, 29]) {
+      for (let z = -4.8; z <= 4.8; z += 1.2) runwaySurface(0.22, 0.16, x, z, materials.runwayRed, -1.258);
+    }
+    groundShadowMap = groundShadowTexture(doc);
+    textures.add(groundShadowMap);
+    groundShadow = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.7), materials.groundShadow);
+    groundShadow.rotation.x = -Math.PI / 2;
+    groundShadow.position.set(0, -1.255, 0);
+    groundShadow.visible = false;
+    runway.add(groundShadow);
     runway.visible = false;
+    materials.groundShadow.map = groundShadowMap;
+    materials.groundShadow.needsUpdate = true;
     scene.add(runway);
     const trailMap = contrailTexture(doc);
     textures.add(trailMap);
@@ -1363,16 +1656,42 @@ export function createFlightScene({
     for (let i = 0; i < layers.length; i += 1) {
       if (compactClouds && i % 2 !== 0) continue;
       const [x, y, z, scaleX, scaleY, opacity] = layers[i];
-      const material = new THREE.SpriteMaterial({
-        map: cloudMap, color: 0xffffff, transparent: true, opacity, depthWrite: false,
-        depthTest: true, rotation: (i % 3 - 1) * 0.045, toneMapped: false,
-      });
-      ownedMaterials.add(material);
-      const sprite = new THREE.Sprite(material);
-      sprite.position.set(x, y, z);
-      sprite.scale.set(scaleX, scaleY, 1);
-      scene.add(sprite);
-      clouds.push({ sprite, x, y, z, opacity, phase: i * 1.91 });
+      const cluster = new THREE.Group();
+      const sprites = [];
+      const volumeCount = compactClouds ? 2 : 3;
+      const puffCount = compactClouds ? 3 : 5;
+      for (let puff = 0; puff < puffCount; puff += 1) {
+        const mainPuff = puff === 0;
+        const puffOpacity = opacity * (mainPuff ? 1 : 0.22 + (puff % 2) * 0.06);
+        const material = new THREE.SpriteMaterial({
+          map: cloudMap, color: 0xffffff, transparent: true, opacity: puffOpacity,
+          depthWrite: false, depthTest: true, rotation: (i % 3 - 1) * 0.045, toneMapped: false,
+        });
+        ownedMaterials.add(material);
+        const sprite = new THREE.Sprite(material);
+        const angle = puff * 2.399 + i * 1.73;
+        const spread = mainPuff ? 0 : 0.20 + ((puff + i) % 3) * 0.12;
+        const puffScale = mainPuff ? 1 : 0.26 + ((puff + i) % 3) * 0.045;
+        sprite.userData.opacity = puffOpacity;
+        sprite.position.set(Math.cos(angle) * spread, Math.sin(angle) * spread * 0.38,
+          mainPuff ? 0 : (puff % 2 ? 0.42 : -0.42));
+        sprite.scale.set(scaleX * puffScale, scaleY * puffScale, 1);
+        cluster.add(sprite);
+        sprites.push(sprite);
+      }
+      for (let volume = 0; volume < volumeCount; volume += 1) {
+        const angle = volume * 2.19 + i * 0.8;
+        const puffScale = 0.17 + ((volume + i) % 2) * 0.06;
+        const cloudMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), materials.cloudVolume);
+        cloudMesh.position.set(Math.cos(angle) * scaleX * 0.12, -0.05 + Math.sin(angle) * scaleY * 0.06,
+          (volume - 1) * 0.16);
+        cloudMesh.scale.set(scaleX * puffScale, scaleY * puffScale, scaleX * puffScale * 0.72);
+        cloudMesh.rotation.set(0.22 * volume, angle, 0.1 * i);
+        cluster.add(cloudMesh);
+      }
+      cluster.position.set(x, y, z);
+      scene.add(cluster);
+      clouds.push({ sprite: cluster, sprites, x, y, z, opacity, phase: i * 1.91 });
     }
     const starMap = canvasTexture(doc, 32, 32, (ctx) => {
       const gradient = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
