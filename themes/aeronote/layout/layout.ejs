@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="<%- url_for('/css/fonts.css') %>" />
   <link rel="stylesheet" href="<%- url_for('/css/aeronote.css') %>" />
   <script>try{const t=localStorage.getItem('aeronote-theme');const m=localStorage.getItem('aeronote-motion');document.documentElement.dataset.theme=t==='night'?'night':'day';document.documentElement.dataset.motion=m==='off'||(m===null&&matchMedia('(prefers-reduced-motion: reduce)').matches)?'off':'on'}catch{if(matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.dataset.motion='off'}</script>
+  <link rel="stylesheet" href="<%- url_for('/css/aeronote-polish.css') %>" />
 </head>
 <body class="<%= is_home() ? 'home-page' : is_post() ? 'post-page' : 'inner-page' %>">
   <%- partial('_partial/icons') %>
@@ -30,5 +31,6 @@
   <button class="back-top icon-button" type="button" aria-label="回到顶部"><svg class="icon"><use href="#i-up" /></svg></button>
   <div class="toast" role="status" aria-live="polite"></div>
   <script type="module" src="<%- url_for('/js/aeronote.js') %>"></script>
+  <script type="module" src="<%- url_for('/js/polish-motion.js') %>"></script>
 </body>
 </html>
