@@ -4,15 +4,15 @@ const about = ['about','explore'].includes(type);
 const collections = type === 'categories' ? site.categories.toArray() : type === 'tags' ? site.tags.toArray() : [];
 const albums = site.data.gallery?.albums || [];
 const album = albums.find(item => item.slug === page.album);
-const title = about ? '关于晴空航志' : type === 'rss' ? '下一次更新，阅读器里见。' : page.title || '沿途记录';
+const title = about ? '关于机长' : type === 'rss' ? '下一次更新，阅读器里见。' : page.title || '沿途记录';
 %>
-<main class="page-main wrap" id="main">
-  <nav class="breadcrumb" aria-label="当前位置"><a href="<%- url_for('/') %>">晴空航志</a><span>/</span><span><%= title %></span></nav>
+<main class="page-main wrap<%= about ? ' about-page' : '' %>" id="main">
+  <nav class="breadcrumb" aria-label="当前位置"><a href="<%- url_for('/') %>">起飞许可</a><span>/</span><span><%= title %></span></nav>
   <% if (about) { %>
-  <div class="about-layout"><div><p class="section-kicker"><svg class="icon"><use href="#i-plane" /></svg> 关于航志</p><h1>因为喜欢记录，<br />所以有了航志。</h1><p>你好，我是 sunny。晴空航志是我的个人博客，写下生活里的想法、沿途见闻和慢慢积累的兴趣。</p><p>飞机与天空是这里的一条线索，不是全部内容。日常观察、阅读中的新问题，以及其他想认真聊一聊的事，也都会有自己的位置。</p><div class="about-topics"><span>日常随想</span><span>沿途见闻</span><span>航空观察</span></div><a class="primary-button" href="<%- url_for('/archives/') %>">浏览最近记录 <svg class="icon"><use href="#i-diagonal" /></svg></a></div><figure class="about-visual"><img src="<%- url_for('/images/wing-clouds.jpg') %>" alt="飞机机翼与连绵云海" width="600" height="700" /><span>A little closer to the sky.</span></figure></div>
-  <div class="legacy-notice"><p>从文章归档开始阅读，也可以订阅 RSS，等下一篇更新慢慢抵达。</p><div class="archive-tags"><a class="tag-link" href="<%- url_for('/archives/') %>">全部文章</a><a class="tag-link" href="<%- url_for('/rss/') %>">RSS 订阅</a></div></div>
+  <div class="about-layout"><div><p class="section-kicker">ABOUT THE AUTHOR / 关于机长</p><h1>每一次抬头，<br />都是一次出发。</h1><p>你好，我是 Sunny。这里写飞机、机场和天空，也为日常生活里的好奇心留出位置。</p><blockquote>“还没有真正驾驶过飞机，但已经在心里起飞了很多次。”</blockquote><p class="about-facts">已写下 <%= site.posts.length %> 篇记录 · 机型观察 / 航空知识 / 云端手记</p></div><figure class="about-visual"><img src="<%- url_for('/images/wing-clouds.jpg') %>" alt="白色机翼与连绵云海，授权航空主题配图，非作者实拍" width="600" height="700" /><span>KEEP LOOKING UP / 授权素材</span></figure></div>
+  <div class="about-details prose"><%- page.content || '' %></div>
   <% } else { %>
-  <header class="page-heading"><p class="section-kicker"><svg class="icon"><use href="#i-compass" /></svg> 沿着好奇心，继续探索</p><h1><%= title %></h1></header>
+  <header class="page-heading"><p class="section-kicker">KEEP EXPLORING / 沿着好奇心，继续探索</p><h1><%= title %></h1></header>
   <% if (type === 'rss') { const feedUrl = config.url.replace(/\/$/,'') + '/atom.xml'; %>
     <div class="rss-box"><p>把下面的地址加入你常用的 RSS 阅读器。每当有新的文章，更新会自己抵达。</p><code data-feed-url><%= feedUrl %></code><div class="rss-actions"><button class="primary-button" type="button" data-copy-feed>复制订阅地址 <svg class="icon"><use href="#i-rss" /></svg></button><a class="subtle-link" href="<%- url_for('/atom.xml') %>">查看 Atom Feed <svg class="icon"><use href="#i-diagonal" /></svg></a></div></div>
   <% } else if (type === 'categories' || type === 'tags') { %>
@@ -25,6 +25,6 @@ const title = about ? '关于晴空航志' : type === 'rss' ? '下一次更新�
     <p class="prose">沿途收藏的站点。推荐不表示双方已交换友链。</p><div class="link-list"><% (site.data.friends || []).forEach(friend => { %><a href="<%= friend.url %>" target="_blank" rel="noopener noreferrer"><strong><%= friend.name %> ↗</strong><p><%= friend.description %></p></a><% }); %></div>
   <% } else if (type === 'guestbook') { %>
     <div class="legacy-notice"><p>旧日的码头信箱入口仍在这里。也欢迎沿着收藏的友链，再去别处逛一逛。</p><a class="subtle-link" href="<%- url_for('/links/') %>">前往友链收藏 <svg class="icon"><use href="#i-diagonal" /></svg></a></div>
-  <% } else { %><div class="prose"><%- page.content || '' %></div><a class="subtle-link" href="<%- url_for('/archives/') %>">浏览全部文章 <svg class="icon"><use href="#i-diagonal" /></svg></a><% } %>
+  <% } else { %><div class="prose"><%- page.content || '' %></div><a class="subtle-link" href="<%- url_for('/journal/') %>">浏览全部文章 <svg class="icon"><use href="#i-diagonal" /></svg></a><% } %>
   <% } %>
 </main>

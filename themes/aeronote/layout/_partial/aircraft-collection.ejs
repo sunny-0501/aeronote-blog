@@ -1,0 +1,26 @@
+<%
+const aircraft = [
+  { model:'A380-800', maker:'AIRBUS', year:'2005', range:'8,000 nm', capacity:'545 座 / 四舱示例', role:'DOUBLE DECK / FOUR ENGINES', note:'双层客舱与四台发动机，把远程宽体推向另一种尺度。', source:'https://www.airbus.com/sites/default/files/2022-01/EN-Airbus-A380-Facts-and-Figures-January-2022.pdf', slug:'aviation-aircraft-spotting', shape:'M10 47Q7 43 21 36L40 29H204L225 9H239L230 42H247L252 47 244 51H45Q23 51 10 47Z', windows:'M40 35H198M35 43H206' },
+  { model:'747-8I', maker:'BOEING', year:'2011', range:'约 8,000 nm / 历史设计值', capacity:'467 座 / 历史三舱示例', role:'UPPER DECK / INTERCONTINENTAL', note:'机头上方隆起的上层甲板，保留了一个时代的洲际轮廓。', source:'https://boeing.mediaroom.com/2006-12-06-Boeing-Lufthansa-Announce-Order-for-747-8-Intercontinental', firstFlight:'https://boeing.mediaroom.com/2011-03-20-Boeing-747-8-Intercontinental-Conducts-Successful-First-Flight', slug:'aviation-classic-history', shape:'M10 47Q7 43 20 37L36 34 43 25H79L96 34H204L225 10H238L229 43H247L252 47 244 51H40Z', windows:'M44 30H77M34 41H205' },
+  { model:'777-300ER', maker:'BOEING', year:'2003', range:'最高 7,500 nm', capacity:'350–425 座 / 两舱范围', role:'TWIN ENGINE / EXTENDED RANGE', note:'长机身与大推力双发，形成远程航线上容易辨认的组合。', source:'https://www.boeing.com/commercial/777', firstFlight:'https://boeing.mediaroom.com/2003-02-24-Boeing-777-300ER-Newest-777-Airplane-Completes-First-Flight', slug:'aviation-jet-engine', shape:'M8 47Q7 44 22 37L41 34H207L225 10H239L231 43H249L254 47 244 51H38Z', windows:'M38 41H205' },
+  { model:'A350-900', maker:'AIRBUS', year:'2013', range:'8,600 nm / 官网参数栏', capacity:'332–352 座 / 三舱范围', role:'COMPOSITE / EXTRA WIDE BODY', note:'风挡的黑色轮廓与上翘翼尖，为现代远程客机留下鲜明笔触。', source:'https://www.aircraft.airbus.com/en/aircraft/a350/a350-900', firstFlight:'https://www.airbus.com/sites/g/files/jlcbta136/files/2021-07/airbus-group-at-a-glance-2013-accessible.pdf', slug:'aviation-aircraft-spotting', shape:'M9 47Q8 42 24 37L42 34H205L224 11H238L230 43H246L252 47 242 51H40Z', windows:'M40 41H201' },
+  { model:'787-9', maker:'BOEING', year:'2013', range:'最高 8,300 nm', capacity:'250–325 座 / 两舱范围', role:'COMPOSITE / DREAMLINER', note:'柔韧的机翼与锯齿形发动机后缘，让效率成为外形的一部分。', source:'https://www.boeing.com/commercial/787', firstFlight:'https://boeing.mediaroom.com/2013-09-17-Boeing-Flies-First-787-9-Dreamliner', slug:'aviation-wing-flex', shape:'M11 47Q8 43 23 37L44 34H202L224 12H237L229 43H246L252 47 241 51H41Z', windows:'M41 41H199' },
+  { model:'C919', maker:'COMAC', year:'2017', range:'4,075–5,555 km', capacity:'158–192 座 / 设计范围', role:'TWIN ENGINE / SINGLE AISLE', note:'一架国产单通道客机，身后是一条需要长期验证的产业航路。', source:'https://www.comac.cc/cpyzr/c919/', slug:'aviation-aircraft-spotting', shape:'M29 47Q25 43 40 37L57 34H192L213 10H228L218 43H237L243 47 232 51H57Z', windows:'M55 41H189' },
+  { model:'CONCORDE', maker:'AÉROSPATIALE · BAC', year:'1969', range:'6,667 km / BA 资料', capacity:'100 座 / BA 布局', role:'DELTA WING / SUPERSONIC', note:'下垂机头、三角机翼与超声速巡航，让速度成为一种独特的时代语言。', source:'https://www.britishairways.com/content/information/about-ba/history-and-heritage/celebrating-concorde', firstFlight:'https://mediaassets.airbus.com/pm_38_736_736233-2t1c28y3td.pdf', slug:'aviation-classic-history', shape:'M5 51 30 43 56 38H208L224 8H236L230 42 252 46 239 49H193L168 59 107 57 137 45H48Z', windows:'M62 42H199' }
+];
+const relatedPosts = site.posts.toArray();
+%>
+<div class="aircraft-shelf" aria-label="七款收藏飞机">
+  <% aircraft.forEach((plane, index) => { const article = relatedPosts.find(post => post.slug === plane.slug); %>
+  <details class="aircraft-entry" data-airframe="<%= plane.model %>" <%= plane.model === '787-9' ? 'open' : '' %>>
+    <summary><span class="aircraft-entry-code"><%= String(index + 1).padStart(2, '0') %></span><span class="aircraft-entry-title"><small><%= plane.maker %></small><strong><%= plane.model %></strong></span><span class="aircraft-entry-year"><%= plane.year %><small>VARIANT FIRST FLIGHT</small></span><span class="aircraft-entry-arrow" aria-hidden="true">↗</span></summary>
+    <div class="aircraft-entry-detail">
+      <span class="aircraft-silhouette" aria-hidden="true"><svg viewBox="0 0 260 70"><path d="<%= plane.shape %>"/><path d="<%= plane.windows %>" fill="none" stroke="#F2F5F7" stroke-width="2" stroke-dasharray="2.5 3"/><% if (plane.model !== 'CONCORDE') { %><path d="m130 44-31 19h22l43-19Z"/><rect x="123" y="51" width="24" height="8" rx="3"/><% } %></svg><small>原创侧影示意 / 非比例图</small></span>
+      <p><%= plane.note %></p>
+      <dl><div><dt>该改型首飞</dt><dd><%= plane.year %></dd></div><div><dt>参考航程</dt><dd><%= plane.range %></dd></div><div><dt>座位 / 布局</dt><dd><%= plane.capacity %></dd></div><div><dt>观察标签</dt><dd><%= plane.role %></dd></div></dl>
+      <div class="aircraft-related"><a href="<%= plane.source %>" target="_blank" rel="noopener noreferrer">制造商 / 历史资料 ↗</a><% if (plane.firstFlight) { %><a href="<%= plane.firstFlight %>" target="_blank" rel="noopener noreferrer">首飞记录 ↗</a><% } %><% if (article) { %><a href="<%- url_for(article.path) %>">关联阅读：<%= article.title %> ↗</a><% } %></div>
+    </div>
+  </details>
+  <% }); %>
+</div>
+<p class="aircraft-disclaimer">航程与座位采用各来源的参考配置，不能直接横向比较。A380 引用 2022 年资料；747-8I 引用历史设计值；A350-900 取官网 Key figures 参数栏，其他重量及超远程版本另有范围；Concorde 为英国航空历史布局。实际改型、载荷与运行条件均会改变这些数字。</p>

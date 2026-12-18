@@ -1,0 +1,23 @@
+<%
+const allPosts = site.posts.sort('date', -1).toArray().filter(post => post.archived !== true);
+const aviationPosts = allPosts.filter(post => post.aviation === true);
+const sectionModules = {
+  journal: { title: '航班日志', partial: '_partial/journal-page' },
+  aircraft: { title: '机型图鉴', partial: '_partial/aircraft-page' },
+  routes: { title: '航线地图', partial: '_partial/route-map' },
+  notes: { title: '塔台笔记', partial: '_partial/tower-notes' },
+  gallery: { title: '云端相册', partial: '_partial/photo-gallery' }
+};
+const sectionKey = typeof page.section === 'string' ? page.section : '';
+const sectionModule = Object.prototype.hasOwnProperty.call(sectionModules, sectionKey) ? sectionModules[sectionKey] : null;
+%>
+<main id="main" class="section-main section-main--<%= sectionModule ? sectionKey : 'unavailable' %>">
+  <div class="section-masthead wrap">
+    <nav class="breadcrumb" aria-label="当前位置"><a href="<%- url_for('/') %>">起飞许可</a><span aria-hidden="true">/</span><span aria-current="page"><%= sectionModule ? sectionModule.title : '栏目' %></span></nav>
+  </div>
+  <% if (sectionModule) { %>
+    <%- partial(sectionModule.partial, { allPosts, aviationPosts }) %>
+  <% } else { %>
+    <section class="section-unavailable wrap"><h1>栏目尚未开放</h1><p>从上方目录选择一个页面，继续阅读。</p></section>
+  <% } %>
+</main>

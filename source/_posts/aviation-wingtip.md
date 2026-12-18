@@ -9,7 +9,11 @@ tags:
 aviation: true
 description: 翼尖装置如何改善诱导阻力，又为何不能消除尾流？从不同外形读懂空气动力、结构重量与实际收益之间的取舍。
 art: wingtip
+updated: 2026-12-07 10:00:00
+sample: true
 ---
+
+> 编辑样稿 · 尚未完成独立专业审校。本文说明通用原理，不提供适用于所有机型的节油比例。资料核对：2026 年 12 月 7 日。
 
 有些客机的翼尖向上弯起，有些向外延伸，还有些上下分叉。它们既是辨认机型的线索，也是机翼设计的一部分。那道醒目的弧线并不靠神奇力量省油，它处理的是有限翼展的机翼产生升力时，绕不开的空气动力问题。
 
@@ -36,3 +40,9 @@ art: wingtip
 诱导阻力只是总阻力的一部分，飞机还要面对表面摩擦、压差以及高速下可能出现的波阻。重量、速度和飞行阶段变化，各部分阻力的占比也会变化。翼尖装置的收益，因而不能直接换算成所有航班通用的节油比例。
 
 评价一套方案，还要把航程、载荷、结构代价和整机设计放回同一张账单。下次看到翼尖的弧线，可以留意它如何从主翼过渡、向哪个方向延伸。那不是一个孤立的装饰，而是空气动力与工程约束共同留下的形状。
+
+**参考资料**
+
+- [NASA Glenn：Winglets](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/winglets/)，诱导阻力、展弦比与整体机翼设计。
+- [NASA：Winglets Save Billions of Dollars in Fuel Costs](https://spinoff.nasa.gov/Spinoff2010/t_5.html)，现代翼尖装置的研究背景。
+- [FAA：Aeronautical Information Manual，Wake Turbulence](https://www.faa.gov/air_traffic/publications/aim_html/chap7_section_4.html)，翼尖装置不等于消除尾流危害。

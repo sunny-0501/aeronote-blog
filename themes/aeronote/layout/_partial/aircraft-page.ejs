@@ -1,0 +1,27 @@
+<section class="hangar-section aircraft-page" id="aircraft" aria-labelledby="hangar-title">
+  <div class="hangar-inner wrap">
+    <header class="section-heading"><div><p class="section-kicker">AIRCRAFT HANGAR</p><h1 id="hangar-title">机型图鉴</h1></div><p>个人收藏 · 参数仅供阅读</p></header>
+    <p class="section-intro">首飞年份与航程为公开资料中的机型数据；座位数会随航空公司布局改变。展卡标出典型容量或配置范围，不代表实时运营、统一客舱方案或工程用途。</p>
+    <% const spottingArticle = aviationPosts.find(post => post.slug === 'aviation-aircraft-spotting'); %>
+    <div class="hangar-feature">
+      <div class="hangar-feature-copy">
+        <p class="section-kicker">AIRFRAME STUDY / 可交互的机型档案</p>
+        <h3>读一架现代宽体客机，<br />先从它的轮廓开始。</h3>
+        <p>使用键盘或触屏切换两种机型；图示为俯视定位示意，不是工程图，也不用于测量。</p>
+        <div class="hangar-tabs" role="group" aria-label="选择机型俯视示意图"><button type="button" data-model="b787" aria-pressed="true">波音 787-9 <span>DREAMLINER</span></button><button type="button" data-model="a350" aria-pressed="false">空客 A350-900 <span>XWB</span></button></div>
+        <a class="hangar-link" href="<%- spottingArticle ? url_for(spottingArticle.path) : url_for('/archives/') %>">阅读机型观察 <svg class="icon" aria-hidden="true"><use href="#i-diagonal" /></svg></a>
+      </div>
+      <div class="aircraft-dossier" data-aircraft="b787">
+        <div class="dossier-heading"><span data-dossier-maker>Boeing</span><span>PLAN VIEW · NOT TO SCALE</span></div>
+        <div class="aircraft-drawing">
+          <span class="dimension dimension-span" data-span>翼展 60.1 m</span><span class="dimension dimension-length" data-length>机长 62.8 m</span>
+          <svg class="aircraft-plan" viewBox="0 0 600 450" role="img" aria-label="双发宽体客机俯视轮廓示意图"><defs><linearGradient id="plan-shade" x1="0" x2="1"><stop stop-color="#F2F5F7" stop-opacity=".58"/><stop offset=".5" stop-color="#F2F5F7"/><stop offset="1" stop-color="#F2F5F7" stop-opacity=".58"/></linearGradient></defs><g class="plan-shape"><path class="plan-wing" d="m292 192-213 89-40 36 17 4 232-63m24-66 213 89 40 36-17 4-232-63"/><path d="m289 322-80 57v15l85-26m17-46 80 57v15l-85-26"/><path class="plan-engine" d="M169 252h22v41q-11 15-22 0Zm240 0h22v41q-11 15-22 0Z"/><path class="plan-body" d="M300 37c-12 0-16 37-16 65v223l10 62 6 22 6-22 10-62V102c0-28-4-65-16-65Z"/><path class="plan-cockpit" d="m289 82 7-4h8l7 4v8l-9-3h-4l-9 3Z"/><path class="plan-tail" d="m300 321 4 65-4 23-4-23Z"/><path class="plan-line" d="M300 98v212M100 299l182-66m36 0 182 66"/></g><path class="plan-measure" d="M39 338v14h526v-14M350 37h12v372h-12"/><circle class="plan-point" cx="300" cy="218" r="4"/></svg>
+        </div>
+        <div class="dossier-bottom"><div><span>SELECTED AIRCRAFT</span><strong data-dossier-name>787-9</strong></div><p data-dossier-note>柔韧的机翼与发动机后缘锯齿。<br />为长途飞行留下独特轮廓。</p><a class="dossier-source" data-model-source href="https://www.boeing.com/commercial/787/" target="_blank" rel="noopener noreferrer">制造商资料 ↗</a></div>
+      </div>
+    </div>
+    <header class="collection-heading"><h2>七款机型，慢慢认识。</h2><p>展开一张展卡，查看轮廓、参数与关联阅读。</p></header>
+    <%- partial('_partial/aircraft-collection', { allPosts, aviationPosts }) %>
+    <%- partial('_partial/aircraft-details', { allPosts, aviationPosts }) %>
+  </div>
+</section>

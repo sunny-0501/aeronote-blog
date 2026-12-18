@@ -1,0 +1,13 @@
+<dialog class="sim" aria-labelledby="sim-title">
+  <div class="sim-stage"><canvas aria-hidden="true"></canvas></div>
+  <div class="sim-top"><div><small>FLIGHT SIMULATION</small><h2 id="sim-title">模拟起飞</h2></div><button type="button" class="icon-button" aria-label="关闭模拟起飞" data-end><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <div class="sim-console">
+    <p role="status">正在加载三维场景…</p>
+    <div class="sim-progress"><i></i></div>
+    <div class="sim-controls">
+      <div role="group" aria-label="模拟机型"><button data-type="b787" aria-pressed="true">787-9</button><button data-type="a350" aria-pressed="false">A350-900</button></div>
+      <button type="button" class="primary-button" data-fly disabled>准备中</button>
+    </div>
+    <small>三维示意 · 模型来自 <a href="https://github.com/Flightradar24/fr24-3d-models" target="_blank" rel="noopener">Flightradar24</a> · <a href="<%- url_for('/models/FLIGHTRADAR24-GPL-2.0.txt') %>">GPL-2.0</a></small>
+  </div>
+</dialog>

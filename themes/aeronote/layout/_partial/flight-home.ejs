@@ -1,0 +1,74 @@
+<%
+const posts = site.posts.sort('date', -1).toArray().filter(post => post.archived !== true);
+const logs = posts.filter(post => post.aviation).slice(0, 3);
+const destinations = [
+  ['aircraft','机型图鉴','AIRCRAFT','overhead.webp'],
+  ['routes','航线地图','ROUTES','ramp.webp'],
+  ['notes','塔台笔记','TOWER NOTES','traffic.webp'],
+  ['gallery','云端相册','GALLERY','sunwing.webp']
+];
+%>
+<main id="main" class="flight-home">
+  <section class="horizon" aria-labelledby="flight-home-title" data-scene="0">
+    <div class="panorama" aria-hidden="true">
+      <div class="vista current">
+        <img class="landscape" src="<%- url_for('/images/runway-dusk.webp') %>" alt="" fetchpriority="high">
+        <div class="glide">
+          <div class="jet"><img src="<%- url_for('/images/approach.webp') %>" alt="" fetchpriority="high"><i></i><i></i><i></i></div>
+        </div>
+        <div class="runway-lights"><% for(let i = 0; i < 6; i++) { %><i style="--step:<%= i %>"></i><% } %></div>
+      </div>
+      <div class="vista"><img class="landscape" src="<%- url_for('/images/wing-clouds.jpg') %>" fetchpriority="low" alt=""></div>
+      <div class="vista"><img class="landscape" src="<%- url_for('/images/ramp.webp') %>" fetchpriority="low" alt=""></div>
+    </div>
+    <div class="horizon-content wrap">
+      <p class="callsign">CLEARED FOR TAKEOFF</p>
+      <h1 id="flight-home-title"><% for(const letter of '起飞许可') { %><span><%= letter %></span><% } %></h1>
+      <p class="invitation">记录飞行原理、机型故事与舷窗外的风景。</p>
+      <div class="hero-actions">
+        <a class="primary-button" href="<%- url_for('/journal/') %>">浏览航班日志<svg class="icon"><use href="#i-arrow"/></svg></a>
+        <button class="launch" data-launch hidden aria-haspopup="dialog"><svg class="icon"><use href="#i-play"/></svg>模拟起飞</button>
+      </div>
+    </div>
+    <div class="scene-dock wrap" hidden>
+      <div class="scene-index" aria-live="polite" aria-atomic="true">
+        <b>01</b><span class="track"><i></i></span><span>03</span><span class="scene-caption">暮色跑道</span>
+      </div>
+      <a class="descend" href="#recent-notes" aria-label="向下浏览最新日志"><svg class="icon"><path d="m5 6 7 7 7-7m-14 6 7 7 7-7"/></svg></a>
+      <div class="scene-arrows">
+        <% for (const dir of [-1,1]) { %><button type="button" data-scene-step="<%= dir %>" aria-label="<%= dir < 0 ? '上一幅风景' : '下一幅风景' %>"><svg class="icon"><path d="m9 5 7 7-7 7"/></svg></button><% } %>
+      </div>
+    </div>
+  </section>
+  <section class="home-logbook wrap" id="recent-notes" aria-labelledby="recent-heading">
+    <header class="shelf-title"><h2 id="recent-heading">最新日志 <small>LATEST LOGS</small></h2>
+      <a href="<%- url_for('/journal/') %>">全部日志<svg class="icon"><use href="#i-arrow"/></svg></a>
+    </header>
+    <div class="home-logbook-list">
+      <% logs.forEach(post => { const cover = site.data.covers[post.slug]; %>
+      <article class="home-logbook-entry">
+        <a href="<%- url_for(post.path) %>">
+          <div class="log-photo"><img src="<%- url_for('/images/'+(cover?.[0] || 'wing-clouds.jpg')) %>" alt="" width="720" height="405">
+            <span><%= post.categories.first()?.name || '随笔' %></span>
+          </div>
+          <div class="log-copy">
+            <div class="journal-entry-meta"><time datetime="<%= date(post.date,'YYYY-MM-DD') %>"><%= date(post.date,'YYYY.MM.DD') %></time><span><%= Math.max(1,Math.ceil((post.content || '').replace(/<[^>]*>|\s/g,'').length / 350)) %> 分钟阅读</span></div>
+            <h3><%= post.title %></h3>
+            <p><%= post.description %></p>
+          </div>
+        </a>
+      </article>
+      <% }) %>
+    </div>
+  </section>
+  <section class="home-destinations wrap" aria-labelledby="explore-title">
+    <header class="shelf-title"><h2 id="explore-title">继续探索 <small>EXPLORE</small></h2></header>
+    <div class="destinations">
+      <% destinations.forEach(([key,label,sub,photo]) => { %>
+        <a href="<%- url_for('/'+key+'/') %>"><img loading="lazy" src="<%- url_for('/images/'+photo) %>" alt=""><span><small><%= sub %></small><%= label %></span><svg class="icon"><use href="#i-diagonal"/></svg></a>
+      <% }) %>
+    </div>
+    <p class="credit">首页跑道场景为 AI 插画，摄影配图来自 Unsplash。航空文章为编辑样稿，资料见文末。</p>
+  </section>
+  <%- partial('_partial/simulator') %>
+</main>

@@ -1,0 +1,24 @@
+<%
+const towerPosts = [
+  { slug:'aviation-wing-flex', title:'为什么飞机能飞？', note:'空气相对机翼流动，翼面的压力分布与气流转向共同描述升力。它不是空气必须在机翼后缘“同时会合”的故事；升力还随迎角、速度与空气密度等条件变化。', code:'LIFT / 001', label:'AIRFLOW → LIFT', drawing:'M10 48C42 18 86 18 130 38C91 39 48 42 10 48ZM70 26V7M62 15 70 7 78 15M5 60H135', source:'https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/what-is-lift/' },
+  { title:'黑匣子，记录了什么？', note:'这个俗称通常指飞行数据记录器 FDR 与驾驶舱话音记录器 CVR。前者保存飞行参数，后者记录驾驶舱声音；它们帮助调查人员还原事件，外壳通常采用醒目的橙色。', code:'RECORDER / 002', label:'FDR / CVR', drawing:'M20 17H120V58H20ZM29 29H61V47H29ZM76 29H110M76 37H110M76 45H97M38 17V8H102V17', source:'https://www.ntsb.gov/news/Pages/cvr_fdr.aspx' },
+  { title:'塔台如何指挥飞机？', note:'塔台根据已知的机场活动与交通情况发布许可，协调机场及附近的飞行活动。地面管制、塔台与进近等岗位各有职责；收到许可后，机组仍承担安全运行责任。', code:'TOWER / 003', label:'OBSERVE / COORDINATE', drawing:'M54 60 59 27H82L87 60ZM47 14H94L87 27H54ZM70 3V14M102 12Q116 20 102 28M112 5Q134 20 112 35M40 61H102', source:'https://www.faa.gov/air_traffic/publications/atpubs/ATC_html/chap3_section_1.html' },
+  { slug:'aviation-wingtip', title:'飞机为什么会有尾迹？', note:'高空常见的白色凝结尾迹主要由微小冰晶组成。发动机排气与冷湿空气混合，能促成凝结与冻结；尾迹是否持续还取决于周围空气条件。凝结尾迹与翼尖涡流是不同概念。', code:'CONTRAIL / 004', label:'WATER VAPOUR → ICE', drawing:'M13 25H78M6 44H78M84 31 112 34 127 24 129 27 120 35 136 40 134 43 116 41 104 50 100 49 106 40 84 37', source:'https://www.earthdata.nasa.gov/news/feature-articles/trail-contrails' },
+  { title:'跑道编号 36R 是什么意思？', note:'跑道数字通常来自磁方位角按十度取整后的编号。36 表示接近 360° 的方向，R 表示沿该方向看去的右侧平行跑道；L 与 C 分别表示左侧与中间。图示仅解释标记，不代表现场程序。', code:'RUNWAY / 005', label:'36R / NORTHBOUND', drawing:'M41 65V6H100V65M51 14V23M59 14V23M82 14V23M90 14V23M70 48V36M70 60V54M23 18V4M17 10 23 4 29 10', source:'https://www.faa.gov/air_traffic/publications/aim_html/chap2_section_3.html' }
+];
+%>
+<section class="tower-section notes-page wrap" id="tower-notes" aria-labelledby="tower-title">
+  <header class="section-heading"><div><p class="section-kicker">TOWER NOTES</p><h1 id="tower-title">塔台笔记</h1></div><span>观察提示 · 非运行指南</span></header>
+  <p class="section-intro">从公开航空资料与站内样稿出发。这里的解释服务于一般阅读，不用于飞行训练、维修或运行决策。</p>
+  <div class="tower-grid"><% towerPosts.forEach((note, index) => { const article = aviationPosts.find(post => post.slug === note.slug); %>
+    <details class="tower-note" <%= index === 0 ? 'open' : '' %>>
+      <summary><span class="tower-index"><%= note.code %></span><strong><%= note.title %></strong><span class="tower-plus" aria-hidden="true"></span></summary>
+      <div class="tower-note-body">
+        <figure class="tower-diagram" aria-hidden="true"><svg viewBox="0 0 145 72"><path d="<%= note.drawing %>"/></svg><figcaption><%= note.label %></figcaption></figure>
+        <p><%= note.note %></p>
+        <a href="<%= note.source %>" target="_blank" rel="noopener noreferrer">公开资料与延伸阅读 ↗</a>
+        <% if (article) { %><a href="<%- url_for(article.path) %>">关联日志：<%= article.title %> ↗</a><% } %>
+      </div>
+    </details>
+  <% }); %></div>
+</section>

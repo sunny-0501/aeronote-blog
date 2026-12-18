@@ -1,46 +1,73 @@
-# Aeronote / 晴空航志
+# 起飞许可 · 设计与维护说明
 
-## 项目
+现行方案使用全局导航切换真实页面，并按栏目内容分别排版。首页提供最近文章和栏目入口，日志页集中浏览文章；机型、航线、笔记、相册、作者档案和归档各有自己的阅读结构。站点继续使用 Hexo，保留 12 篇文章、发布日期、固定链接及航空视觉系统。
 
-独立的航空博客：关于飞机、飞行原理与云端观察。发布地址：https://sunny-0501.github.io/aeronote-blog/。该项目只包含航空文章、Aeronote 主题、主题所需的本地图片与字体，不包含其他个人博客的主题、文章或相册。
+## 视觉系统
 
-## 视觉方向
+| 语义角色 | 夜航 | 日间 |
+| --- | --- | --- |
+| 页面 / 面板 | `#0a101b` / `#121c2b` | `#f6f7f9` / `#ffffff` |
+| 文字 / 次级文字 | `#f6f7fa` / `#adb8cb` | `#101d30` / `#485970` |
+| 链接及键盘焦点 | `#ffb554` | `#a04b04` |
 
-- 云白 `#F3F7F9`、航空蓝 `#17344B`、晴空蓝 `#7DAAC2`、信号橙 `#E66B45`；夜航背景 `#102331`。
-- 英文使用本地 Outfit（SIL Open Font License）；中文使用系统中文无衬线字体。
-- 宽屏内容宽度 1280px，阅读正文不超过 760px；左对齐，文章阅读优先。
+两套主题都使用暖金色的主按钮。首页上方导航叠加于深色天空，向下滚动后随主题切换背景。标题使用 Noto Sans SC 重体子集，英文使用本地 Outfit，中文正文使用系统字体。
 
-```text
-[标志]      [首页 / 航空日志 / 机型档案 / 关于]   [搜索 / 昼夜 / 动效]
-[介绍与阅读入口]                     [三维飞机 + 云层]
-[精选航文 / 分类筛选]
-[机型档案 / 俯视轮廓]
-[舷窗风景 / 云端手记]
-[关于 / RSS / 页脚]
-```
+首页随视口调整：桌面并列介绍与主视觉，下方分栏展示近期文章和阅读路径；窄屏改为纵向阅读。日志页使用独立标题与工具栏，支持分类筛选、列表／网格和偏好保存，文章条目保持统一字号。
 
-## 航空场景
+## 全局导航与页面结构
 
-程序化 787 与 A350 使用本地 Three.js 0.160.1。交互包括昼夜灯光、有限指针滚转、拖动观察、飞掠和页面航迹。遵循系统减少动态效果偏好；动效可暂停；切换机型或主题不会把代码或素材加载到其他站点。场景失效时展示静态飞机插画。
+所有页面共用紧凑页头。桌面单行排列品牌、八项导航、搜索和阅读设置；手机及窄屏将八个入口收进两列展开菜单。日夜主题可直接切换，动效设置在滑杆图标下。
 
-照片来源和授权见 [`image-sources.md`](image-sources.md)。飞机与机型轮廓为视觉示意，不用于工程或飞行操作。飞机长度与翼展参考 Boeing 官方 787 产品资料及 Airbus A350-900 产品资料。
+当前栏目由服务端模板标记；文章归入航班日志，归档、分类和标签页归入文章归档。正文保留面包屑，不重复显示栏目导航。
 
-## 本地运行
+导航使用真实链接，保留浏览器返回、修饰键、新标签页和无脚本访问。窄屏菜单、搜索和阅读设置均可用 Escape 关闭，并把焦点还给触发控件。
 
-```sh
-npm ci
-npm run server
-npm run build
-```
+| 页面 | 内容与布局 |
+| --- | --- |
+| `/` | 三幅可切换的航空场景、按需启动的起飞模拟、近期 3 篇航空文章与专题入口 |
+| `/journal/` | 全部 12 篇文章、按首分类筛选、列表／网格视图、年度归档入口 |
+| `/aircraft/` | 日夜主题机型展架、七款机型、787-9／A350-900 档案、部件说明和资料链接 |
+| `/routes/` | PEK、HND、SIN、LHR、JFK 五个阅读坐标，示意地图、紧凑机场选择与主题文章，详情按可用宽度排列 |
+| `/notes/` | 五条可展开笔记，正文与简图随展开显示 |
+| `/gallery/` | 横向摄影轨道、当前位置、浏览进度、素材说明及图片查看器 |
+| `/about/` | 独立作者介绍、档案、影像与正文 |
+| `/archives/` | 年份分组、主题链接、文章列表及分页；分类与标签继续使用归档结构 |
+| `/rss/` | 独立订阅说明与 Atom 入口 |
 
-## Pages 部署
+完整日志有 12 篇文章，首页 `#recent-notes` 只展示最近 3 篇航空文章。所有内部资源和链接继续通过 `url_for` 适配 `root: /aeronote-blog/`，文章链接保持 `:year/:month/:day/:title/`。
 
-该仓库通过 `.github/workflows/deploy.yml` 独立部署至 GitHub Pages，Hexo `root` 配置为 `/aeronote-blog/`。仓库：`sunny-0501/aeronote-blog`；网址：https://sunny-0501.github.io/aeronote-blog/。
+首页照片和相册明确标注授权来源及非作者实拍。示意地图不代表实时飞行或作者经历。首屏使用由旧 AI 封面分离的飞机图层和跑道背景。模拟器在点击后下载 Three.js、模型和环境材质，关闭时释放渲染资源。
 
-## 参考设计与验收
+## 动效与渐进增强
 
-[xiaoku2300.github.io](https://xiaoku2300.github.io/) 用于三维视觉和动效质量参考；本主题与飞机模型为独立设计。
-- GitHub Pages 项目子路径下的导航归属与 RSS 地址已适配；本地构建产物写在 `public/`，部署时 Pages 自动通过 `/aeronote-blog/` 服务。
-- 独立构建生成 24 个 HTML 页面，544 处内部资源与链接引用全部解析，搜索索引仅包含 4 篇航空文章；归档无原博客内容。
-- 桌面、平板、手机、昼夜模式、三维模型切换、搜索、分类、航迹、飞掠、键盘操作、无 WebGL 降级及 320px 窄屏均通过 Chromium / Playwright 检查。
-- `sunny-0501/aeronote-blog` 为单独 public 仓库；Pages 构建通过 `npm ci` + `npm run build`。发布子路径 `/aeronote-blog/` 与原主页的 `/` 相互独立。
+导航选中线、相册进度、笔记展开、机场选择和日志筛选提供轻量反馈。日志分类及列表／网格切换只在用户操作后播放 180ms 淡入位移，不自动滚动文章。
+
+跨页切换由真实链接交给浏览器，旧 500ms 深蓝幕布和点击拦截已移除。代码提供可选 View Transitions；仅在动效允许时使用，不延迟导航。
+
+`page-layout.js` 增强服务端完整文章列表的分类筛选、列表／网格偏好，并同步机型档案与视图选择。增强控件在脚本成功初始化后显示；无脚本时文章、原生展开控件与真实导航仍可使用。
+
+主题、动效、日志分类和阅读视图分别保存在 `aeronote-theme`、`aeronote-motion`、`aeronote-journal-filter` 与 `aeronote-entry-view`。系统减少动态效果优先，并支持运行中变化；存储不可用时筛选与视图仍能执行。
+
+`airflow.js` 管理首页手势、分层视差、模拟器入口和滚动入场。`reading-tools.js` 维护目录、图片查看和列表返回位置、筛选与视图恢复。
+
+## 文件职责
+
+| 路径（以 `themes/aeronote/` 为根） | 职责 |
+| --- | --- |
+| `layout/_partial/header.ejs` | 全站工具栏、八项导航和服务端当前栏目 |
+| `layout/index.ejs`、`layout/_partial/flight-home.ejs` | 首页介绍、主视觉、起飞入口、近期文章和专题入口 |
+| `layout/_partial/journal-page.ejs`、`journal-entry.ejs` | 独立日志页、筛选、阅读控件和统一文章条目 |
+| `layout/flight-section.ejs` | 独立栏目白名单分派及面包屑 |
+| `source/css/terminal.css` | 全站导航、分栏目排版、响应式和动效偏好补充 |
+| `source/js/page-layout.js` | 日志分类筛选、列表／网格偏好、机型档案与视图联动 |
+| `layout/_partial/aircraft-collection.ejs` | 七款机型的改型、参数、侧影与来源 |
+| `layout/_partial/route-map.ejs` | 世界轮廓、机场与关联阅读 |
+| `layout/_partial/tower-notes.ejs` | 原生笔记展开、简图及资料入口 |
+| `layout/_partial/photo-gallery.ejs` | 相册、图片说明与来源 |
+| `layout/post.ejs`、`archive.ejs`、`page.ejs` | 文章、归档／分类／标签、作者与通用页面 |
+| `source/css/horizon.css`、`departures.css`、`reading-tools.css` | 首页、内页及阅读辅助界面 |
+| `source/js/aeronote.js` | 主题、动效、搜索、窄屏菜单、阅读设置、机型、机场与相册交互 |
+| `source/js/airflow.js`、`simulator.js`、`flight-scene.js` | 入场与首页交互、模拟器控制、三维场景 |
+| `source/js/reading-tools.js` | 目录、图片查看、触摸切换及列表返回恢复 |
+
+素材和航空内容依据见 [image-sources.md](image-sources.md) 与 [content-sources.md](content-sources.md)。

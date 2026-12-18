@@ -1,0 +1,18 @@
+<%
+const journalPosts = allPosts;
+const journalCategories = [...new Set(journalPosts.map(post => post.categories && post.categories.length ? post.categories.first().name : '手记'))];
+%>
+<section class="journal-page wrap" aria-labelledby="journal-title">
+  <header class="journal-page-heading">
+    <div><p class="section-kicker">FLIGHT JOURNAL</p><h1 id="journal-title">航班日志</h1><p>从飞机的工作原理，到旅途中的日常观察。</p></div>
+    <a class="journal-archive-link" href="<%- url_for('/archives/') %>">按年份浏览<svg class="icon" aria-hidden="true"><use href="#i-diagonal" /></svg></a>
+  </header>
+  <section class="journal-browser" aria-label="浏览航班日志">
+    <div class="journal-toolbar">
+      <label class="journal-filter-bar" hidden><span>主题</span><select name="journal-category" data-journal-filter aria-label="按主题筛选文章"><option value="all">全部文章 · <%= journalPosts.length %></option><% journalCategories.forEach(category => { %><option value="<%= category %>"><%= category %> · <%= journalPosts.filter(post => (post.categories && post.categories.length ? post.categories.first().name : '手记') === category).length %></option><% }); %></select></label>
+      <div class="journal-results-bar"><p class="filter-status" role="status" aria-live="polite">共 <%= journalPosts.length %> 篇文章</p><div class="journal-view-switch" role="group" aria-label="文章展示方式" hidden><button type="button" data-journal-view="list" aria-label="列表视图" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-menu" /></svg><span>列表</span></button><button type="button" data-journal-view="grid" aria-label="网格视图" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" /></svg><span>网格</span></button></div></div>
+    </div>
+    <div class="journal-entries" id="aviation-articles" data-journal-list data-view="list"><% journalPosts.forEach(post => { %><%- partial('_partial/journal-entry', { post }) %><% }); %></div>
+    <p class="journal-live-status sr-only" role="status" aria-live="polite"></p>
+  </section>
+</section>

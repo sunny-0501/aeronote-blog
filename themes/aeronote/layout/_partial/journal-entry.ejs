@@ -1,0 +1,10 @@
+<%
+const entryCategory = post.categories && post.categories.length ? post.categories.first().name : '手记';
+const cover = site.data.covers[post.slug]?.[0] || 'aircraft-runway.jpg';
+const entryLength = (post.content || '').replace(/<[^>]*>/g, '').replace(/\s+/g, '').length;
+%>
+<article class="article-card journal-entry" data-category="<%= entryCategory %>">
+  <a class="journal-entry-image" data-journal-entry href="<%- url_for(post.path) %>" tabindex="-1" aria-hidden="true"><img src="<%- url_for('/images/' + cover) %>" alt="" width="800" height="530" loading="lazy" /></a>
+  <div class="journal-entry-copy"><span class="journal-entry-category"><i aria-hidden="true"></i><%= entryCategory %></span><h3><a data-journal-entry href="<%- url_for(post.path) %>"><%= post.title %></a></h3><p><%= post.description || '一段关于天空的记录。' %></p><div class="journal-entry-meta"><time datetime="<%= date(post.date, 'YYYY-MM-DD') %>"><%= date(post.date, 'YYYY.MM.DD') %></time><span><%= Math.max(1, Math.ceil(entryLength / 350)) %> 分钟阅读</span></div></div>
+  <svg class="icon journal-entry-arrow" aria-hidden="true"><use href="#i-diagonal" /></svg>
+</article>

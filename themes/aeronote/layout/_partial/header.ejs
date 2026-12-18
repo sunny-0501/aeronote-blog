@@ -1,7 +1,37 @@
+<%
+const activeSection = is_home() ? 'home' : page.section || (is_archive() || is_category() || is_tag() || ['categories', 'tags'].includes(page.layout) ? 'archives' : is_post() ? 'journal' : ['about', 'explore'].includes(page.layout) ? 'about' : (page.path || '').split('/')[0]);
+const navItems = [
+  { key:'home', label:'首页', path:'/' },
+  { key:'journal', label:'日志', path:'/journal/' },
+  { key:'aircraft', label:'机型', path:'/aircraft/' },
+  { key:'routes', label:'地图', path:'/routes/' },
+  { key:'notes', label:'笔记', path:'/notes/' },
+  { key:'gallery', label:'相册', path:'/gallery/' },
+  { key:'about', label:'作者', path:'/about/' },
+  { key:'archives', label:'归档', path:'/archives/' }
+];
+%>
 <header class="site-header" id="site-header">
   <div class="header-inner wrap">
-    <a class="brand" href="<%- url_for('/') %>" aria-label="晴空航志首页"><svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><path d="m5 22 29-16-11 29-5-12Z" fill="currentColor"/><path d="m18 23 16-17" fill="none" stroke="var(--paper)" stroke-width="1.5"/><circle cx="7" cy="33" r="2.5" fill="var(--accent)"/></svg><span class="brand-name">aeronote<span class="brand-cn">晴空航志</span></span></a>
-    <nav class="site-nav" id="site-nav" aria-label="主导航"><a href="<%- url_for('/') %>"<%- is_home() ? ' class="is-current" aria-current="page"' : '' %>>首页</a><a href="<%- is_home() ? '#journal' : url_for('/archives/') %>" data-nav-section="journal"<%- is_archive() || is_post() ? ' class="is-current"' : '' %>>文章</a><a href="<%- url_for('/') %>#hangar" data-nav-section="hangar">飞行角落</a><a href="<%- url_for('/about/') %>"<%- page.layout === 'about' ? ' class="is-current" aria-current="page"' : '' %>>关于</a></nav>
-    <div class="header-actions"><button class="search-trigger" type="button" data-search-open aria-label="搜索文章"><svg class="icon"><use href="#i-search" /></svg><span>搜索</span><kbd>⌘ K</kbd></button><span class="tool-divider" aria-hidden="true"></span><button class="icon-button theme-toggle" type="button" aria-label="切换到夜航" title="切换到夜航"><svg class="icon day-icon"><use href="#i-sun" /></svg><svg class="icon night-icon"><use href="#i-moon" /></svg></button><button class="icon-button motion-toggle" type="button" aria-label="暂停动效" aria-pressed="false" title="暂停动效"><svg class="icon"><use href="#i-wind" /></svg></button><button class="icon-button menu-toggle" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="site-nav"><svg class="icon"><use href="#i-menu" /></svg></button></div>
+    <a class="brand" href="<%- url_for('/') %>" aria-label="起飞许可首页"><svg xmlns="http://www.w3.org/2000/svg" class="brand-mark" viewBox="0 0 54 48" fill="currentColor" aria-hidden="true">
+        <path d="M49.5 5.5c-1.6-1.8-5.3-.1-7.7 1.7L31 15.4 10.1 11l-4.3 3.3 17.3 8-9.2 8.8-8.2-.6-2.6 2.1 9.2 3.8 5.2 8.2 2.3-2-1.7-7.7 10.1-7.3 5.1 18 4.2-3.1-.3-22.2 9.1-8.2c2.6-2.4 4-5.5 3.2-6.6Z"/>
+        <path d="M5 25C6 12 17 2 30 2c3.2 0 6.1.6 8.8 1.6M50 18c3 14-9 27-23 27" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round"/>
+      </svg><span class="brand-name">起飞许可<span class="brand-cn">AERONOTE</span></span></a>
+    <nav class="site-nav" id="site-nav" aria-label="主导航">
+      <div class="site-nav-track"><% navItems.forEach(item => { %><a href="<%- url_for(item.path) %>"<% if (activeSection === item.key) { %> class="is-current" aria-current="<%= is_post() ? 'location' : 'page' %>"<% } %>><%= item.label %></a><% }); %></div>
+    </nav>
+    <div class="header-actions">
+      <button class="search-trigger" type="button" data-search-open aria-label="搜索文章" hidden><svg class="icon" aria-hidden="true"><use href="#i-search" /></svg></button>
+      <button class="theme-toggle icon-button" hidden type="button" aria-label="切换到日间阅读"><svg class="icon day-icon"><use href="#i-moon"/></svg><svg class="icon night-icon"><use href="#i-sun"/></svg></button>
+      <details class="reading-settings" hidden>
+        <summary aria-label="动效设置" title="动效设置"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6M16 14v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></summary>
+        <div class="reading-settings-panel"><p>动效设置</p>
+
+          <button class="motion-toggle" type="button" aria-pressed="false" aria-label="暂停动效"><span><svg class="icon" aria-hidden="true"><use href="#i-wind" /></svg>动态效果</span><strong data-motion-state>开启</strong></button>
+          <small data-motion-note>设置会在下次访问时保留。</small>
+        </div>
+      </details>
+      <button class="icon-button menu-toggle" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="site-nav" hidden><svg class="icon" aria-hidden="true"><use href="#i-menu" /></svg></button>
+    </div>
   </div>
 </header>

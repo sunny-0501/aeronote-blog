@@ -1,0 +1,14 @@
+<section class="photo-section gallery-page wrap" id="photography" aria-labelledby="photo-title">
+  <div class="section-heading"><div><p class="section-kicker">PHOTO GALLERY</p><h1 id="photo-title">云端相册</h1></div><div class="gallery-controls"><span class="gallery-position" data-gallery-position role="status" aria-live="polite" hidden>01 / 03</span><button class="icon-button" type="button" data-gallery-step="-1" aria-label="向前浏览相册" hidden>←</button><button class="icon-button" type="button" data-gallery-step="1" aria-label="向后浏览相册" hidden>→</button></div></div>
+  <p class="section-intro">三个天空片段，点击查看大图。手机上可逐张滑动。Unsplash 授权摄影，非作者实拍；具体机场、机型、日期与位置尚未核实。</p>
+  <div class="photo-grid" tabindex="0" role="region" aria-label="云端相册，可横向滚动浏览">
+    <% const photos = [
+      {file:'aircraft-runway.jpg', alt:'机场环境中的客机，展示飞机与地面的空间关系', caption:'地面的尺度', source:'photo-1569154941061-e231b4725ef1'},
+      {file:'wing-clouds.jpg', alt:'白色机翼伸向明亮的云海', caption:'云海之上', source:'photo-1436491865332-7a61a109cc05'},
+      {file:'wing-sunset.jpg', alt:'日落中停在地面的后置双发公务机，暖光勾勒尾翼与机身', caption:'最后一道暖光', source:'photo-1474302770737-173ee21bab63'}
+    ]; photos.forEach((photo, index) => { %>
+    <figure><a class="photo-open" href="<%- url_for('/images/' + photo.file) %>" data-photo data-caption="<%= photo.caption %> · Unsplash 授权实拍素材，非作者实拍；机型、地点、拍摄日期与航班未核实。" data-source="https://images.unsplash.com/<%= photo.source %>"><img src="<%- url_for('/images/' + photo.file) %>" alt="<%= photo.alt %>" width="1200" height="800" loading="lazy" /><span>查看大图 ↗</span></a><figcaption><strong><b><%= String(index + 1).padStart(2, '0') %></b> <%= photo.caption %></strong></figcaption></figure>
+    <% }); %>
+  </div>
+  <div class="gallery-progress" aria-hidden="true"><span data-gallery-progress></span></div>
+</section>

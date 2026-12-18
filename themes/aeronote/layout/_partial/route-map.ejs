@@ -1,0 +1,37 @@
+<%
+const airports = [
+  { code:'PEK', city:'北京首都', tag:'从地面认出一架飞机', x:82.4, y:27.7, slug:'aviation-aircraft-spotting', photo:'aircraft-runway.jpg', note:'从机头、翼尖到发动机，把观察的方法带去下一次机场之行。' },
+  { code:'HND', city:'东京羽田', tag:'把目光交给舷窗', x:88.8, y:30.3, slug:'aviation-window-seat', photo:'wing-clouds.jpg', note:'城市代码是一个阅读坐标。翻开云端手记，看一片云如何改变旅途的节奏。' },
+  { code:'SIN', city:'新加坡樟宜', tag:'听见引擎的故事', x:78.9, y:49.2, slug:'aviation-jet-engine', photo:'aircraft-runway.jpg', note:'沿着空气进入发动机的方向，读懂风扇、核心机与推力。' },
+  { code:'LHR', city:'伦敦希思罗', tag:'回望航空的来路', x:49.9, y:21.4, slug:'aviation-classic-history', photo:'wing-sunset.jpg', note:'技术、城市和旅行方式一起变化。让一篇历史笔记，连接不同时代的天空。' },
+  { code:'JFK', city:'纽约肯尼迪', tag:'沿着机翼，继续好奇', x:29.5, y:27.4, slug:'aviation-wingtip', photo:'wing-clouds.jpg', note:'从翼尖装置开始，重新观察那些习以为常的客机轮廓。' }
+];
+%>
+<section class="route-section routes-page" id="routes" aria-labelledby="routes-title"><div class="route-inner wrap">
+  <header class="section-heading"><div><p class="section-kicker">ROUTE MAP</p><h1 id="routes-title">航线地图</h1></div><span>05 AIRPORTS</span></header>
+  <p class="section-intro">选择一个机场代码，打开一段主题阅读。地图上的连线用于推荐文章，不代表实际航路或作者足迹。</p>
+  <div class="route-workspace">
+  <div class="route-map">
+    <div class="world-land" aria-hidden="true"></div>
+    <svg class="world-map" viewBox="0 0 1100 520" role="img" aria-labelledby="world-map-title"><title id="world-map-title">世界轮廓示意：连接北京、东京、新加坡、伦敦与纽约五个阅读坐标；非航行地图。</title>
+      <g class="world-graticule" fill="none"><path d="M0 130H1100M0 260H1100M0 390H1100M183 0V520M367 0V520M550 0V520M733 0V520M917 0V520"/></g>
+
+      <g class="route-lines"><path class="route-arc" data-airports="PEK HND" d="M906 144Q946 102 977 157"/><path class="route-arc" data-airports="PEK SIN" d="M906 144Q829 178 868 256"/><path class="route-arc" data-airports="PEK LHR" d="M906 144Q739 17 549 111"/><path class="route-arc" data-airports="LHR JFK" d="M549 111Q424 44 325 143"/><path class="route-arc" data-airports="JFK SIN" d="M325 143Q581 441 868 256"/></g>
+      <path class="route-jet" aria-hidden="true" d="M18 0Q18-3 7-3H3L-6-17H-10L-5-3H-13L-17-8H-19L-17 0L-19 8H-17L-13 3H-5L-10 17H-6L3 3H7Q18 3 18 0Z"/>
+      <g class="map-dots"><% airports.forEach(airport => { %><circle cx="<%= airport.x * 11 %>" cy="<%= airport.y * 5.2 %>" r="4"/><% }); %></g>
+    </svg>
+    <% airports.forEach(airport => { %><a class="route-node" style="--node-x:<%= airport.x %>%;--node-y:<%= airport.y %>%" href="#airport-<%= airport.code %>" data-airport="<%= airport.code %>" aria-controls="airport-<%= airport.code %>" aria-label="探索 <%= airport.code %> <%= airport.city %>"><strong><%= airport.code %></strong><small><%= airport.city %></small></a><% }); %>
+    <span class="map-grid-mark map-grid-mark--nw">WORLD / READING ROUTES</span><span class="map-grid-mark map-grid-mark--se">ARTISTIC OUTLINE · NOT FOR NAVIGATION</span>
+  </div>
+  <div class="route-reader">
+  <nav class="airport-selector" aria-label="选择机场阅读坐标"><% airports.forEach(airport => { %><a href="#airport-<%= airport.code %>" data-airport="<%= airport.code %>" aria-controls="airport-<%= airport.code %>"><strong><%= airport.code %></strong><span><%= airport.city %></span></a><% }); %></nav>
+  <p class="sr-only" role="status" data-route-status></p>
+  <div class="airport-panels"><% airports.forEach(airport => { const article = aviationPosts.find(post => post.slug === airport.slug); %>
+    <article class="airport-panel" id="airport-<%= airport.code %>" data-airport-panel="<%= airport.code %>" aria-labelledby="airport-title-<%= airport.code %>">
+      <div class="airport-panel-title"><span>READING DESTINATION</span><h3 id="airport-title-<%= airport.code %>"><b><%= airport.code %></b><%= airport.city %></h3><p><%= airport.tag %></p></div>
+      <div class="airport-panel-copy"><p><%= airport.note %></p><% if (article) { %><a href="<%- url_for(article.path) %>"><%= article.title %> <span aria-hidden="true">↗</span></a><% } %><small>飞行记录：尚未收录本人到访记录。关联文章按主题推荐。</small></div>
+      <figure><a href="<%- url_for('/images/' + airport.photo) %>" data-photo data-caption="机场阅读坐标氛围配图 · Unsplash 授权素材，非作者实拍；不代表所选机场现场。"><img src="<%- url_for('/images/' + airport.photo) %>" alt="<%= airport.tag %>的航空主题氛围配图，并非所选机场的现场照片" width="1200" height="800" loading="lazy" /></a><figcaption>氛围配图 · 非该机场现场</figcaption></figure>
+    </article><% }); %></div>
+  </div></div>
+  <div class="route-legend"><span><i></i> 机场代码是阅读坐标，弧线是编辑连线</span><span>海岸线数据来自 Natural Earth</span></div>
+</div></section>

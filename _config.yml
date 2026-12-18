@@ -3,9 +3,9 @@
 ## Source: https://github.com/hexojs/hexo/
 
 # Site
-title: 晴空航志
-subtitle: 把日常写下来，让好奇心继续远行。
-description: 晴空航志 Aeronote，sunny 的个人博客。记录生活想法、沿途见闻，以及对航空与天空的好奇。
+title: 起飞许可
+subtitle: CLEARED FOR TAKEOFF
+description: 起飞许可 CLEARED FOR TAKEOFF，Sunny 的私人飞行日志。记录飞机、机场、机型观察、航空知识与每一次抬头看天的瞬间。
 keywords: sunny, 个人博客, 日常记录, 航空观察
 author: sunny
 language: zh-CN
@@ -77,7 +77,7 @@ prismjs:
 # order_by: Posts order. (Order by date descending by default)
 index_generator:
   path: ''
-  per_page: 10
+  per_page: 0
   order_by: -date
 
 # Category & Tag
